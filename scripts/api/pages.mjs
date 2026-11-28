@@ -10,7 +10,8 @@ import { SITE, hiddenCountries, leagues, loadZones, nationNames, pickemData, tou
 import { pickemScript } from "./pickem.mjs";
 import { CLUB_WORDS, aliasMap, slug } from "./teams.mjs";
 import { kickoff } from "./time.mjs";
-import { GAME_CSS, gameBody } from "./gamepage.mjs";
+import { GAME_CSS, gameBody, zoneMap } from "./gamepage.mjs";
+import { formOf, meetings } from "./form.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FONTS = ["barlow-condensed-800-latin.woff2", "instrument-sans-latin.woff2"];  // both SIL Open Font License, from the facelift branch
@@ -162,7 +163,15 @@ h2 { font: 800 1.9rem/1 var(--display); text-transform: uppercase; margin: 0 0 0
 .list b { display: block; font: 800 2rem/1 var(--display); text-transform: uppercase; color: var(--accent); }
 .list span { color: var(--muted); }
 footer { grid-column: 1 / -1; color: var(--muted); font-size: 0.8125rem; }
-@media (max-width: 460px) { .standings .wdl { display: none; } }  /* every phone: the club name keeps its room (look audit 2026-11-18) */
+@media (max-width: 460px) { .standings .wdl { display: none; } }
+/* the table's Form column: five small chips, newest first. It answers to the table box's own width (the box sits beside a side column on a
+   wide screen): a tight box drops W, D and L first, as FotMob's does, and only a phone-narrow one drops Form (the club page shows it) */
+.scroll { container-type: inline-size; }
+.formcol { white-space: nowrap; } td.formcol span[aria-hidden] { display: inline-block; width: 1.05rem; height: 1.05rem; line-height: 1.1rem; margin-left: 1px;
+  border-radius: 5px; text-align: center; font: 800 0.72rem var(--display); color: #fff; }
+td.formcol .f-w span[aria-hidden] { background: #23804d; } td.formcol .f-d span[aria-hidden] { background: #6b7280; } td.formcol .f-l span[aria-hidden] { background: #b3261e; }
+@container (max-width: 560px) { .standings .wdl { display: none; } }
+@container (max-width: 340px) { .standings .formcol { display: none; } }  /* every phone: the club name keeps its room (look audit 2026-11-18) */
 .star { border: 0; background: none; padding: 0 6px 0 0; font: inherit; font-size: 1rem; line-height: 1; color: var(--accent); cursor: pointer; }
 .follow { margin-top: 0.5rem; padding: 8px 16px; border: 0; border-radius: 999px; font: 700 0.875rem var(--sans); cursor: pointer; color: var(--fg); background: var(--glass);
   box-shadow: inset 0 1px 0 var(--rim), 0 8px 20px -10px rgb(27 28 32 / 40%); }
@@ -287,6 +296,8 @@ function gamePages(league, season, api) {
   const { teams } = JSON.parse(readFileSync(join(api, league.id, season, "teams.json"), "utf8"));
   const { matches } = JSON.parse(readFileSync(join(api, league.id, season, "matches.json"), "utf8"));
   const byId = new Map(matches.map((m) => [m.id, m]));
+  const seasonFile = join(api, league.id, season, "player-season.json");
+  const seasonPlayers = existsSync(seasonFile) ? JSON.parse(readFileSync(seasonFile, "utf8")).players : null;
   const out = new Map();
   for (const file of readdirSync(dir).filter((f) => f.endsWith(".json")).sort()) {
     const g = JSON.parse(readFileSync(join(dir, file), "utf8"));
@@ -301,7 +312,8 @@ function gamePages(league, season, api) {
 <p class="note">${[g.home.formation, g.away.formation].every(Boolean) ? `${esc(g.home.formation)} v ${esc(g.away.formation)}` : ""}</p>
 </header>
 <main class="board" style="grid-template-columns: minmax(0, 1fr)">
-${gameBody(g, names)}
+${gameBody(g, names, { playerHref: (id) => (seasonPlayers?.[id] ? `/leagues/${league.id}/players/${id}/` : null) })}
+${previousMeetings(meetings(seasonsOf(api, league.id), m.home, m.away, m.date), teams, league)}
 <footer>Lineups, timeline, shots and touches from <a href="${esc(g.source.url)}">ESPN</a>. The score is ours: ${used(m)}.</footer>
 </main>`;
     out.set(`${league.id}/${name}/index.html`, shell({ title, path: `/leagues/${league.id}/${name}/`, body, here: "league",
@@ -310,6 +322,107 @@ ${gameBody(g, names)}
   return out;
 }
 const used = (m) => (m.source === "wikipedia" ? SOURCES.wikipedia : SOURCES.openfootball);
+
+/** Every season's matches on file for a league (a tournament has none here: its games are not league games). */
+function seasonsOf(api, id) {
+  const dir = join(api, id);
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter((s) => existsSync(join(dir, s, "matches.json"))).map((s) => JSON.parse(readFileSync(join(dir, s, "matches.json"), "utf8")).matches);
+}
+
+/** Under a club's next game: how the two clubs' last league meeting on file ended, or nothing. */
+function lastTime(g, teams) {
+  return g ? `<p class="note">Last time: ${esc(teams[g.home] ?? g.home)} ${g.score.ft[0]}–${g.score.ft[1]} ${esc(teams[g.away] ?? g.away)}, ${esc(short(g.date))} ${g.date.slice(0, 4)}.</p>` : "";
+}
+
+/** A game page's box of the two clubs' earlier league meetings (at most six), or nothing for a cup or a first meeting on file. */
+function previousMeetings(list, teams, league) {
+  if (!list.length) return "";
+  const shown = list.slice(0, 6);
+  return `<section class="glass" id="meetings">
+<h2>Previous meetings</h2>
+<p class="note">${esc(league.name)} games between the two${list.length > shown.length ? `, the last ${shown.length} of ${list.length}` : ""}, newest first.</p>
+<ul class="games">${shown.map((g) => `<li><span class="home">${esc(teams[g.home] ?? g.home)}</span><span class="mid">${g.score.ft[0]}–${g.score.ft[1]}</span><span class="away">${esc(teams[g.away] ?? g.away)}</span><span class="when">${esc(short(g.date))} ${g.date.slice(0, 4)}</span></li>`).join("\n")}</ul>
+</section>`;
+}
+
+/** A table row's form: the last five league results, newest first, as small chips, each said in words. */
+function formCell(form, teams) {
+  const said = { w: "Won", d: "Drew", l: "Lost" };
+  return form.map((g) => `<span class="f-${g.result}" title="${esc(`${said[g.result]} ${g.for}–${g.against} ${g.home ? "v" : "at"} ${teams[g.opponent] ?? g.opponent}, ${short(g.date)}`)}"><span aria-hidden="true">${g.result.toUpperCase()}</span><span class="sr-only">${said[g.result]} ${g.for}–${g.against} ${g.home ? "v" : "at"} ${esc(teams[g.opponent] ?? g.opponent)}</span></span>`).join("");
+}
+
+const gamesWord = (n) => `${n} ${n === 1 ? "game" : "games"}`;
+
+/** The league page's leaders from the games with detail (player-season.json): expected goals and assists, top ten each, linking the players. */
+function seasonLeaders(api, league, season, teams) {
+  const f = join(api, league.id, season, "player-season.json");
+  if (!existsSync(f)) return "";
+  const { games, players } = JSON.parse(readFileSync(f, "utf8"));
+  const box = (id, title, short, word, key, fmt) => {
+    const rows = Object.entries(players).filter(([, p]) => p[key] > 0).sort((a, b) => b[1][key] - a[1][key] || a[1].name.localeCompare(b[1].name)).slice(0, 10);
+    return `<section class="glass" id="${id}">
+<h2>${title}</h2>
+${rows.length ? `<table class="standings leaders">
+<caption>From the ${gamesWord(games)} ESPN has detail for.</caption>
+<thead><tr><th scope="col" class="left"><span aria-hidden="true">#</span><span class="sr-only">Rank</span></th><th scope="col" class="left">Player</th><th scope="col"><abbr title="${word}">${short}</abbr></th></tr></thead>
+<tbody>
+${rows.map(([pid, p], i) => `<tr class="leader"><td class="pos">${i + 1}</td><th scope="row" class="left"><a href="/leagues/${league.id}/players/${pid}/">${esc(p.name)}</a><span class="club">${esc(teams[p.team] ?? p.team)}</span></th><td class="pts">${fmt(p[key])}</td></tr>`).join("\n")}
+</tbody>
+</table>` : `<p class="note">No ${word.toLowerCase()} yet in the ${gamesWord(games)} ESPN has detail for.</p>`}
+</section>`;
+  };
+  return box("xg", "Expected goals", "xG", "Expected goals", "xg", (v) => v.toFixed(1)) + "\n" + box("assists", "Assists", "A", "Assists", "assists", String);
+}
+
+/** One page per player in a league season with detail (player-season.json): the season's numbers, a heat map of every touch, and each game. */
+function playerPages(league, season, api) {
+  const f = join(api, league.id, season, "player-season.json");
+  const out = new Map();
+  if (!existsSync(f)) return out;
+  const { games, players } = JSON.parse(readFileSync(f, "utf8"));
+  const { teams } = JSON.parse(readFileSync(join(api, league.id, season, "teams.json"), "utf8"));
+  const per90 = (v, m) => (m >= 90 ? ((v * 90) / m).toFixed(2) : "–");
+  const POS = { G: "Goalkeeper", D: "Defender", M: "Midfielder", F: "Forward" };
+  for (const [id, p] of Object.entries(players)) {
+    const club = teams[p.team] ?? p.team;
+    const row = (label, v) => `<tr><th scope="row">${label}</th><td>${v}</td></tr>`;
+    const numbers = [row("Games", `${p.apps}${p.starts !== p.apps ? ` (${p.starts} started)` : ""}`), row("Minutes", p.minutes), row("Goals", `${p.goals}${p.penalties ? ` (${p.penalties} from the spot)` : ""}`),
+      row("Assists", p.assists), row("Shots", `${p.shots}${p.shots ? `, ${p.onTarget} on target` : ""}`), row("Expected goals", `${p.xg.toFixed(2)}${p.noXg ? ` <span class="note">(${p.noXg} without an xG)</span>` : ""}`),
+      row("Goals and assists per 90", per90(p.goals + p.assists, p.minutes)), row("Touches", p.touches)].join("\n");
+    const log = p.games.map((g) => `<tr><td class="left">${esc(short(g.date))}</td><th scope="row" class="left"><a href="/leagues/${league.id}/${esc(g.game)}/">${esc(g.title)}</a></th><td>${g.minutes}'</td><td>${g.goals}</td><td>${g.assists}</td><td>${g.shots}</td><td>${g.xg.toFixed(2)}</td></tr>`).join("\n");
+    const body = `<header class="poster">
+<h1 style="--n: ${Math.max(...p.name.split(/\s+/).map((w) => w.length))}">${esc(p.name)}</h1>
+<p class="stand"><b><a href="/leagues/${league.id}/${esc(p.team)}/">${esc(club)}</a></b>${p.position ? ` · ${esc(POS[p.position] ?? p.position)}` : ""}${p.number !== null ? ` · #${p.number}` : ""}</p>
+<p class="note">${esc(league.name)} ${esc(season)} · From the ${gamesWord(games)} ESPN has detail for</p>
+</header>
+<main class="board">
+<section class="glass" id="season">
+<h2>The season</h2>
+<table class="standings sides"><tbody>
+${numbers}
+</tbody></table>
+</section>
+<section class="glass" id="heat">
+<h2>Where they had the ball</h2>
+<p class="note">Every on-ball touch of the season, counted in 30 zones, attacking right.</p>
+${zoneMap(p.zones, p.name, `s${id}`)}
+</section>
+<section class="glass" id="games">
+<h2>Game by game</h2>
+<div class="scroll"><table class="standings">
+<thead><tr><th scope="col" class="left">Date</th><th scope="col" class="left">Game</th><th scope="col"><abbr title="Minutes">Min</abbr></th><th scope="col"><abbr title="Goals">G</abbr></th><th scope="col"><abbr title="Assists">A</abbr></th><th scope="col"><abbr title="Shots">Sh</abbr></th><th scope="col"><abbr title="Expected goals">xG</abbr></th></tr></thead>
+<tbody>
+${log}
+</tbody></table></div>
+</section>
+<footer>From <a href="https://www.espn.com/soccer/">ESPN</a>'s game detail; the scores are ours.</footer>
+</main>`;
+    out.set(`${league.id}/players/${id}/index.html`, shell({ title: `${p.name}, ${club}: ${league.name} ${season}`, path: `/leagues/${league.id}/players/${id}/`, body, here: "league",
+      description: `${p.name} (${club}) in ${league.name} ${season}: ${p.goals} goals, ${p.assists} assists, ${p.xg.toFixed(1)} xG in ${p.minutes} minutes, and a heat map of every touch.` }));
+  }
+  return out;
+}
 
 /** The poster's game: the week's first unscored game that has kicked off or is about to (live scores fill it), else the latest result. */
 function featured(week, latest, names, today) {
@@ -350,7 +463,7 @@ function leaguePage(league, competition, api, before, after, zonesFor) {
   const late = meta.overdue ? ` ${meta.overdue === 1 ? "1 result" : `${meta.overdue} results`} from more than three days ago ${meta.overdue === 1 ? "is" : "are"} not in yet.` : "";
   const upTo = (meta.lastResult ? `Results up to ${day(meta.lastResult)}` : "No results yet") + (late ? `.${late.slice(0, -1)}` : "");
   const rows = table.map((r) => { const z = zoneAt(r.position); return `<tr class="row"${z ? ` data-zone="${z.kind}"` : ""}><td class="pos">${r.position}${z ? `<span class="sr-only">, ${esc(names[z.kind])}</span>` : ""}</td><th scope="row" class="left"><button class="star" type="button" data-club="${esc(r.team)}" data-name="${esc(teams[r.team])}" aria-pressed="false" aria-label="Follow ${esc(teams[r.team])}">☆</button><a href="/leagues/${league.id}/${esc(r.team)}/">${esc(teams[r.team])}</a></th><td>${r.played}</td>`
-    + `<td class="wdl">${r.won}</td><td class="wdl">${r.drawn}</td><td class="wdl">${r.lost}</td><td>${r.gd > 0 ? "+" : ""}${r.gd}</td><td class="pts">${r.points}</td></tr>`; }).join("\n");
+    + `<td class="wdl">${r.won}</td><td class="wdl">${r.drawn}</td><td class="wdl">${r.lost}</td><td>${r.gd > 0 ? "+" : ""}${r.gd}</td><td class="pts">${r.points}</td><td class="formcol">${formCell(formOf(leagueGames, r.team), teams)}</td></tr>`; }).join("\n");
   const range = (z) => (z.from === z.to ? nth(z.from) : `${nth(z.from)}–${nth(z.to)}`);
   const legend = zoning ? `<ul class="zones" aria-label="What the places lead to">${zoning.zones.map((z) => `<li data-zone="${z.kind}"><b>${esc(names[z.kind])}</b> ${range(z)}</li>`).join("")}</ul>
 <p class="note">${esc(zoning.note)}</p>` : "";
@@ -384,7 +497,7 @@ ${list(week)}
 <h2>The table</h2>
 <div class="scroll"><table class="standings">
 <caption>Worked out from the results, with ${esc(league.name)}'s own tie-break rules.</caption>
-<thead><tr><th scope="col" class="left"><span aria-hidden="true">#</span><span class="note" hidden>Position</span></th><th scope="col" class="left">Club</th><th scope="col"><abbr title="Played">P</abbr></th><th scope="col" class="wdl"><abbr title="Won">W</abbr></th><th scope="col" class="wdl"><abbr title="Drawn">D</abbr></th><th scope="col" class="wdl"><abbr title="Lost">L</abbr></th><th scope="col"><abbr title="Goal difference">GD</abbr></th><th scope="col"><abbr title="Points">Pts</abbr></th></tr></thead>
+<thead><tr><th scope="col" class="left"><span aria-hidden="true">#</span><span class="note" hidden>Position</span></th><th scope="col" class="left">Club</th><th scope="col"><abbr title="Played">P</abbr></th><th scope="col" class="wdl"><abbr title="Won">W</abbr></th><th scope="col" class="wdl"><abbr title="Drawn">D</abbr></th><th scope="col" class="wdl"><abbr title="Lost">L</abbr></th><th scope="col"><abbr title="Goal difference">GD</abbr></th><th scope="col"><abbr title="Points">Pts</abbr></th><th scope="col" class="formcol">Form</th></tr></thead>
 <tbody>
 ${rows}
 </tbody>
@@ -402,6 +515,7 @@ ${next.length ? list(next) : '<p class="note">None left this season.</p>'}
 </section>
 ${board("scorers", "Top scorers", "Goals", "G", leaders?.goals)}
 ${board("keepers", "Clean sheets", "Clean sheets", "CS", leaders?.cleanSheets)}
+${seasonLeaders(api, league, season, teams)}
 </div>
 <footer>Results from ${used.map((s) => SOURCES[s]).join(" and ")}.${leaders ? ` Top scorers and clean sheets from ${used.includes("wikipedia") ? "Wikipedia too" : SOURCES.wikipedia}.` : ""} Kick-off times are ${esc(league.clock)}.${live ? ' Live scores <a href="https://sportscore.com/">powered by SportScore</a>.' : ""}</footer>
 </main>`;
@@ -456,6 +570,7 @@ ${next ? `<section class="glass">
 <h2>Next game</h2>
 <p class="note">Kick-off ${esc(league.clock)}.</p>
 ${list([next])}
+${lastTime(meetings(seasonsOf(api, league.id), next.home, next.away, next.date)[0], teams)}
 </section>
 ` : ""}<section class="glass">
 <h2>Form</h2>
@@ -1033,6 +1148,7 @@ export function pages({ api = "public/api/v1", out = "public", zones = loadZones
     served[(i - 1 + served.length) % served.length], served[(i + 1) % served.length], zones)));
   for (const league of served) for (const [path, html] of clubPages(league, byId.get(league.id), api, zones)) files.set(path, html);
   for (const league of served) for (const [path, html] of gamePages(league, byId.get(league.id).current, api)) files.set(path, html);
+  for (const league of served) for (const [path, html] of playerPages(league, byId.get(league.id).current, api)) files.set(path, html);
   const cups = existsSync(join(api, "tournaments.json")) ? JSON.parse(readFileSync(join(api, "tournaments.json"), "utf8")).tournaments : [];
   for (const t of cups) files.set(`${t.id}/index.html`, tournamentPage(t, api));
   for (const t of cups) for (const [path, html] of gamePages(t, t.season, api)) files.set(path, html);
