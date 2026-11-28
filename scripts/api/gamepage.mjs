@@ -79,8 +79,9 @@ function matchStats(stats, names) {
     if (h === null || h === undefined || a === null || a === undefined) return "";
     const text = show ?? ((s) => fmt(get(s)));
     const share = pct(h, a);
+    const [wh, wa] = h + a ? [share, 100 - share] : [0, 0];  // none on either side: an empty bar, not one split down the middle
     return `<tr><td class="h">${esc(text(stats.home))}</td><th scope="row">${label}</th><td class="a">${esc(text(stats.away))}</td></tr>
-<tr class="bar" aria-hidden="true"><td colspan="3"><div class="bars"><span class="b-home" style="width: ${share}%"></span><span class="b-away" style="width: ${100 - share}%"></span></div></td></tr>`;
+<tr class="bar" aria-hidden="true"><td colspan="3"><div class="bars"><span class="b-home" style="width: ${wh}%"></span><span class="b-away" style="width: ${wa}%"></span></div></td></tr>`;
   }).join("\n");
   return `<section class="glass" id="stats">
 <h2>Match stats</h2>

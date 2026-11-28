@@ -61,7 +61,9 @@ throttled phone a plain page showed in 376 ms against 912 ms for the Vue app), o
 (OFL) served from `/leagues/fonts/`, light and dark.
 **Lineups** (`scripts/api/lineup.mjs`, 2026-11-28): a game page opens with both starting elevens on one pitch in their formations,
 home on the left attacking right. The rows come from the formation ("4-2-3-1"), the order from how deep each ESPN position plays (CD,
-LB, DM, CM, AM, LW, F...), and left to right from its L or R; the page says it is our reading of ESPN's positions. Each bench folds
+LB, DM, CM, AM, LW, F...), and left to right from its L or R; the page says it is our reading of ESPN's positions. Each surname goes under
+its shirt, or over it, a line further out or 3 m to the side, whichever keeps 2.5 m clear of every other name and off every shirt
+(widths measured on the live page). Each bench folds
 under it, with the players who came on marked. Left out when the positions do not add up to the formation (all 19 real Serie A games
 of 7–22 November 2026 were drawn).
 **Player pages and leaders** (`scripts/api/players.mjs`, 2026-11-28): every player who played gets `/leagues/<league>/players/<id>/`:
