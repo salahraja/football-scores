@@ -1,0 +1,186 @@
+{
+ "home": {
+  "formation": "4-2-3-1"
+ },
+ "away": {
+  "formation": "4-2-3-1"
+ },
+ "players": [
+  {
+   "id": "286433",
+   "name": "Egil Selvik",
+   "side": "home",
+   "number": 1,
+   "position": "G",
+   "starter": true
+  },
+  {
+   "id": "180174",
+   "name": "Gautier Lloris",
+   "side": "home",
+   "number": 4,
+   "position": "CD-L",
+   "starter": true
+  },
+  {
+   "id": "215574",
+   "name": "Lucas Tousart",
+   "side": "home",
+   "number": 29,
+   "position": "CD-R",
+   "starter": true
+  },
+  {
+   "id": "324572",
+   "name": "Bradley Locko",
+   "side": "home",
+   "number": 2,
+   "position": "LB",
+   "starter": true
+  },
+  {
+   "id": "363150",
+   "name": "Luc Zogbe",
+   "side": "home",
+   "number": 20,
+   "position": "RB",
+   "starter": true
+  },
+  {
+   "id": "330412",
+   "name": "Kamory Doumbia",
+   "side": "home",
+   "number": 23,
+   "position": "AM",
+   "starter": true
+  },
+  {
+   "id": "250377",
+   "name": "Hugo Magnetti",
+   "side": "home",
+   "number": 8,
+   "position": "LM",
+   "starter": true
+  },
+  {
+   "id": "291850",
+   "name": "Joris Chotard",
+   "side": "home",
+   "number": 13,
+   "position": "RM",
+   "starter": true
+  },
+  {
+   "id": "192015",
+   "name": "Ludovic Ajorque",
+   "side": "home",
+   "number": 19,
+   "position": "F",
+   "starter": true
+  },
+  {
+   "id": "365783",
+   "name": "Pathé Mboup",
+   "side": "home",
+   "number": 9,
+   "position": "AM-L",
+   "starter": true
+  },
+  {
+   "id": "367360",
+   "name": "Noah Edjouma",
+   "side": "home",
+   "number": 11,
+   "position": "AM-R",
+   "starter": true
+  },
+  {
+   "id": "122280",
+   "name": "Kevin Trapp",
+   "side": "away",
+   "number": 1,
+   "position": "G",
+   "starter": true
+  },
+  {
+   "id": "332549",
+   "name": "Diego Coppola",
+   "side": "away",
+   "number": 42,
+   "position": "CD-L",
+   "starter": true
+  },
+  {
+   "id": "287572",
+   "name": "Samir Chergui",
+   "side": "away",
+   "number": 31,
+   "position": "CD-R",
+   "starter": true
+  },
+  {
+   "id": "196729",
+   "name": "Hamari Traoré",
+   "side": "away",
+   "number": 14,
+   "position": "LB",
+   "starter": true
+  },
+  {
+   "id": "364746",
+   "name": "Adama Camara",
+   "side": "away",
+   "number": 17,
+   "position": "RB",
+   "starter": true
+  },
+  {
+   "id": "334359",
+   "name": "Pablo Pagis",
+   "side": "away",
+   "number": 7,
+   "position": "AM",
+   "starter": true
+  },
+  {
+   "id": "221527",
+   "name": "Pierre Lees-Melou",
+   "side": "away",
+   "number": 33,
+   "position": "LM",
+   "starter": true
+  },
+  {
+   "id": "223122",
+   "name": "Maxime López",
+   "side": "away",
+   "number": 20,
+   "position": "RM",
+   "starter": true
+  },
+  {
+   "id": "271137",
+   "name": "Lassine Sinayoko",
+   "side": "away",
+   "number": 9,
+   "position": "F",
+   "starter": true
+  },
+  {
+   "id": "187647",
+   "name": "Moses Simon",
+   "side": "away",
+   "number": 27,
+   "position": "AM-L",
+   "starter": true
+  },
+  {
+   "id": "341333",
+   "name": "Luca Koleosho",
+   "side": "away",
+   "number": 15,
+   "position": "AM-R",
+   "starter": true
+  }
+ ]
+}
