@@ -36,6 +36,17 @@ export async function league(c: Competition): Promise<League> {
   };
 }
 
+/** A league season's game pages (games.json; Salah, 2026-11-28: Home linked none of them), by "<home id>-<away id>": a pairing is
+ *  played once a league season. Empty when the season has none or the file cannot be read. */
+export async function gamePages(c: Competition): Promise<Record<string, string>> {
+  try {
+    const { games } = await read<{ games: string[] }>(`${c.id}/${c.current}/games.json`);
+    return Object.fromEntries(games.map((name) => [name.slice(11), name]));
+  } catch {
+    return {};
+  }
+}
+
 /** The zone a place in the table falls in, if any. */
 export function zoneOf(zones: Zone[], position: number): Zone | undefined {
   return zones.find((z) => position >= z.from && position <= z.to);

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { getDataNote, getResultRounds, getStandings } from "../data";
-import { competitions, league as loadLeague, zoneOf, type Competition, type League } from "../data/leagues";
+import { competitions, gamePages, league as loadLeague, zoneOf, type Competition, type League } from "../data/leagues";
 import { covered, today, type TodayGame } from "../data/live";
 import { teamId } from "../data/clubid";
 import { clubNews, loadFollowing, loadLeagues, loadScope, mergeStories, news, saveFollowing, saveScope, setupDone, type Article, type Scope } from "../data/follow";
@@ -25,6 +25,10 @@ const newest = computed(() => getResultRounds()[0]);
 const note = getDataNote();
 
 const list = ref<Competition[]>([]);
+// each league's game pages, so a result links to its lineups, stats and ratings (data/leagues.ts, gamePages)
+const pages = ref<Record<string, Record<string, string>>>({});
+const pageOf = (league: string, home: string, away: string) => { const name = pages.value[league]?.[`${home}-${away}`]; return name ? `/leagues/${league}/${name}/` : null; };
+const pageLabel = (home: string, away: string, score: string) => `${home} ${score} ${away}: lineups, stats and ratings`;
 // Built as HTML with Serie A chosen; the league in the address, if any, is opened once the page runs (so the built HTML and the
 // first render in the browser agree).
 const chosen = ref(HOME);
@@ -152,6 +156,10 @@ const nameChars = computed(() => Math.max(NAME_CHARS, ...lines.value.map((x) => 
 // Salah, 2026-11-07: "live scores should always show first". Today's games lead whenever there are any, with those on now at the front; the last round fills in.
 const todays = ref<Record<string, TodayGame[]>>({});
 const nowGames = computed(() => todays.value[onPoster.value] ?? []);
+watch([() => list.value, () => onPoster.value], async ([all, id]) => {
+  const c = all.find((x) => x.id === id);
+  if (c && !(id in pages.value)) pages.value = { ...pages.value, [id]: await gamePages(c) };
+}, { immediate: true });
 const games = computed(() => {
   const ids = (home: string, away: string) => ({ homeId: teamId(home), awayId: teamId(away) });
   if (nowGames.value.length) return nowGames.value.map((g) => ({ home: g.home, away: g.away, ...ids(g.home, g.away), score: g.score, status: g.status, text: g.text }));
@@ -482,6 +490,7 @@ onMounted(async () => {
             <div v-for="m in nowGames" :key="m.home" class="match" :class="{ onair: m.status === 'live' }">
               <span class="match__h">{{ m.home }}</span>
               <button v-if="hid(teamId(m.home), teamId(m.away), !!m.score || m.status === 'live')" type="button" class="dent match__s reveal" :aria-label="showLabel(m.home, m.away)" @click="reveal(gameKey(teamId(m.home), teamId(m.away)))">Show</button>
+              <a v-else-if="m.score && m.status === 'finished' && pageOf(onPoster, teamId(m.home), teamId(m.away))" class="dent match__s" :href="pageOf(onPoster, teamId(m.home), teamId(m.away))!" :aria-label="pageLabel(m.home, m.away, `${m.score[0]}–${m.score[1]}`)">{{ m.score[0] }}–{{ m.score[1] }}</a>
               <span v-else class="dent match__s">{{ m.score ? `${m.score[0]}–${m.score[1]}` : m.text.replace("Today ", "") }}</span>
               <span>{{ m.away }}</span>
             </div>
@@ -502,6 +511,7 @@ onMounted(async () => {
             <div v-for="m in other.matches" :key="m.id" class="match">
               <span class="match__h">{{ m.home }}</span>
               <button v-if="hid(m.homeId, m.awayId, true)" type="button" class="dent match__s reveal" :aria-label="showLabel(m.home, m.away)" @click="reveal(gameKey(m.homeId, m.awayId))">Show</button>
+              <a v-else-if="pageOf(other.id, m.homeId, m.awayId)" class="dent match__s" :href="pageOf(other.id, m.homeId, m.awayId)!" :aria-label="pageLabel(m.home, m.away, `${m.score[0]}–${m.score[1]}`)">{{ m.score[0] }}–{{ m.score[1] }}</a>
               <span v-else class="dent match__s">{{ m.score[0] }}–{{ m.score[1] }}</span>
               <span>{{ m.away }}</span>
             </div>
@@ -512,6 +522,7 @@ onMounted(async () => {
             <div v-for="m in newest?.events ?? []" :key="m.id" class="match">
               <span class="match__h">{{ m.homeTeam.name }}</span>
               <button v-if="hid(idFor(m.homeTeam.name), idFor(m.awayTeam.name), true)" type="button" class="dent match__s reveal" :aria-label="showLabel(m.homeTeam.name, m.awayTeam.name)" @click="reveal(gameKey(idFor(m.homeTeam.name), idFor(m.awayTeam.name)))">Show</button>
+              <a v-else-if="pageOf(HOME, idFor(m.homeTeam.name), idFor(m.awayTeam.name))" class="dent match__s" :href="pageOf(HOME, idFor(m.homeTeam.name), idFor(m.awayTeam.name))!" :aria-label="pageLabel(m.homeTeam.name, m.awayTeam.name, `${m.homeScore.current}–${m.awayScore.current}`)">{{ m.homeScore.current }}–{{ m.awayScore.current }}</a>
               <span v-else class="dent match__s">{{ m.homeScore.current }}–{{ m.awayScore.current }}</span>
               <span>{{ m.awayTeam.name }}</span>
             </div>

@@ -77,6 +77,10 @@ as two step lines, a dot on a goal, drawn as SVG at build time; shots ESPN gave 
 results newest first, as chips said in words for a screen reader. It answers to the table box's own width: a tight box drops W, D and L
 first, and only a phone-narrow one drops Form, which the club page shows anyway. Each game page has **Previous meetings**, the two clubs'
 earlier league games in every season on file, up to six, newest first. A club's next game says how their last meeting ended.
+**Game pages from Home** (2026-11-28, Salah: "The new match info isn't live yet is it?"): each league season with game pages lists
+them in `<league>/<season>/games.json` (`gameIndex` in the schema), and Home's result chips link to their page when it is listed: the
+newest round, another league's round, and today's finished games once their page is built (about six hours after full time). A score
+covered by Hide scores keeps its Show button and no link.
 **Goal alerts** (2026-11-28, Salah: "Do both"): a notice on a phone for each goal by a club it follows, like FotMob's and
 OneFootball's. The switch is on /following/ (`alertsScript()` in follow.js); it shows only once `/api/push` gives its public key, asks
 the browser's own permission, registers `/alerts-sw.js` (which shows notices and does nothing else: no cache, no page requests) and
