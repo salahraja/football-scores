@@ -1,6 +1,6 @@
 // Today's games from SportScore's free API, the same feed the league pages use (docs/api.md). Its terms ask for a visible link, and the homepage shows one.
 // Primeira Liga is not covered, so it keeps its last round. A failed read is an empty list: the page falls back on what the build wrote.
-const COMPETITION: Record<string, string> = {
+export const COMPETITION: Record<string, string> = {
   "it-1": "italian-serie-a", "en-1": "english-premier-league", "es-1": "spanish-la-liga", "de-1": "bundesliga",
   "fr-1": "french-ligue-1", "nl-1": "netherlands-eredivisie", "en-2": "english-football-league-championship",
   // the internationals the homepage opens on in a break (internationals.ts)

@@ -77,6 +77,15 @@ as two step lines, a dot on a goal, drawn as SVG at build time; shots ESPN gave 
 results newest first, as chips said in words for a screen reader. It answers to the table box's own width: a tight box drops W, D and L
 first, and only a phone-narrow one drops Form, which the club page shows anyway. Each game page has **Previous meetings**, the two clubs'
 earlier league games in every season on file, up to six, newest first. A club's next game says how their last meeting ended.
+**Goal alerts** (2026-11-28, Salah: "Do both"): a notice on a phone for each goal by a club it follows, like FotMob's and
+OneFootball's. The switch is on /following/ (`alertsScript()` in follow.js); it shows only once `/api/push` gives its public key, asks
+the browser's own permission, registers `/alerts-sw.js` (which shows notices and does nothing else: no cache, no page requests) and
+sends the push address, its two keys and the clubs followed minus those whose scores are hidden. Nothing else is kept: Netlify Blobs
+(store `push`), under a hash of the address; turning alerts off deletes it, and so does a push service that says the address is gone.
+`netlify/functions/goal-watch.mts` runs every two minutes and does nothing unless someone has subscribed and a game is on: it reads the
+kick-off times from SportScore once every three hours and a league's live scores only from five minutes before a kick-off to two and a
+half hours after, then sends one notice per goal (`netlify/lib/alerts.ts` decides). On an iPhone, alerts come to the Home Screen app
+only (iOS 16.4 and later); the box says so. Dormant until the push keys are set: `node scripts/setup-alerts.mjs` (Salah, once).
 **Ratings** (`scripts/api/ratings.mjs`, 2026-11-28): our own rating for every player on for 15 minutes or more, 3.0 to 10.0 from 6.0,
 built only from what our game files hold: goals (+1, a penalty +0.6), assists (+0.8), the xG of chances not scored (+0.5 a unit), a
 keeper's saves (+0.25) and shots on target kept out against their xG (+0.3 a unit), a clean sheet for a keeper or defender (+0.6),
