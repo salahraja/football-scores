@@ -81,7 +81,9 @@ earlier league games in every season on file, up to six, newest first. A club's 
 them in `<league>/<season>/games.json` (`gameIndex` in the schema), and Home's result chips link to their page when it is listed: the
 newest round, another league's round, and today's finished games once their page is built (about six hours after full time). A score
 covered by Hide scores keeps its Show button and no link.
-The league and club pages' link under each game with a page says "Lineups, stats and ratings" (it said "Shots and touches" until
+Every score of a game with a page is itself the link to it (Salah, 2026-11-28: "You should be able to click a match score to get to
+the match info"): the league and club pages' rows and posters (the poster carries the link of the game it steps to), Home's chips and
+poster, and the Results page's scores. The league and club pages' link under each game with a page says "Lineups, stats and ratings" (it said "Shots and touches" until
 2026-11-28, and Salah could find no way in), and the Results page's cards link the same way.
 **Goal alerts** (2026-11-28, Salah: "Do both"): a notice on a phone for each goal by a club it follows, like FotMob's and
 OneFootball's. The switch is on /following/ (`alertsScript()` in follow.js); it shows only once `/api/push` gives its public key, asks

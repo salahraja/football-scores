@@ -160,7 +160,7 @@ html:has(.poster) body { background-image: linear-gradient(var(--top) 0 30lvh, v
 .match:last-of-type { border-bottom: 0; }
 .match__h { text-align: right; } .match__s { font: 800 1.5rem/1 var(--font-display); padding: 4px 12px; }
 /* a result with a game page: the chip is the link (Salah, 2026-11-28), so it keeps the chip's look, not a link's underline */
-a.match__s { text-decoration: none; } a.match__s:hover { filter: brightness(0.94); } a.match__s:focus-visible { outline: 2px solid var(--accent, #c4302a); outline-offset: 2px; }
+a.match__s, a.poster__score, .card a.score { text-decoration: none; } a.match__s:hover { filter: brightness(0.94); } a.match__s:focus-visible { outline: 2px solid var(--accent, #c4302a); outline-offset: 2px; }
 /* following a club, and the headlines box on the homepage */
 .star { border: 0; background: none; padding: 0 6px 0 0; font: inherit; line-height: 1; color: var(--accent); cursor: pointer; }
 .mini tr.mine .star { color: #fff; }
