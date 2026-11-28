@@ -16,7 +16,7 @@ const feed = (asked: string[], down: string[] = []) => async (url: string) => {
   asked.push(url);
   const day = url.match(/dates=(\d{8})/)?.[1];
   if (day && down.includes(day)) return { ok: false, status: 503, json: async () => ({}) } as never;
-  if (url.includes("/scoreboard")) return ok({ events: [{ id: day, date: `${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6)}T14:00Z`, status: { type: { completed: true } } }] }) as never;
+  if (url.includes("/scoreboard") && day) return ok({ events: [{ id: day, date: `${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6)}T14:00Z`, status: { type: { completed: true } } }] }) as never;
   if (url.includes("/summary")) return ok({ ...summary, header: { ...summary.header, id: url.match(/event=(\d+)/)![1] } }) as never;
   if (url.includes("/plays")) return ok(plays[Number(url.match(/page=(\d)/)![1]) - 1]) as never;
   return { ok: false, status: 404, json: async () => ({}) } as never;
@@ -24,8 +24,9 @@ const feed = (asked: string[], down: string[] = []) => async (url: string) => {
 const now = new Date("2026-11-22T23:00:00Z");
 const dirs: string[] = [];
 afterEach(() => { while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true }); });
-const run = (out: string, asked: string[], history: object, ids = ["it-1"], down: string[] = []) =>
-  fetchMatches({ out, season: "2026-27", now, days: 1, ids, history, fetchFn: feed(asked, down), wait: async () => {} } as never);
+type History = { saved: string[]; done: string[]; later: number };
+const run = (out: string, asked: string[], history: object, ids = ["it-1"], down: string[] = []): Promise<{ saved: string[]; history: History }> =>
+  fetchMatches({ out, season: "2026-27", now, days: 1, ids, history, fetchFn: feed(asked, down), wait: async () => {} } as never) as never;
 const cursor = (out: string) => JSON.parse(readFileSync(join(out, "history.json"), "utf8"));
 const scoreboards = (asked: string[]) => asked.filter((u) => u.includes("/scoreboard")).map((u) => u.match(/dates=(\d{8})/)![1]);
 
