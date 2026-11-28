@@ -667,9 +667,18 @@ export function liveScript() {
   // unscored games within three days of today: a schedule can be a day out, and two teams meet at one ground once a season
   function near(date) { return Math.abs(Date.parse(date + "T00:00:00Z") - Date.parse(today() + "T00:00:00Z")) <= 3 * 86400000; }
   function rows() { return Array.prototype.filter.call(document.querySelectorAll("[data-home]"), function (r) { return near(r.dataset.date) || r.classList.contains("feature"); }); }
+  // the league's id, for the live match page's link back (/leagues/<id>/...)
+  var LEAGUE = (location.pathname.split("/")[2] || "");
   function show(row, m) {
     if (m.status === "upcoming" || m.home_score == null || m.away_score == null) return;
     row.querySelector(".mid").textContent = m.home_score + "\\u2013" + m.away_score;
+    // the score opens the live match page (/live/), unless it already links to the game's own page (Salah, 2026-11-28)
+    var mid = row.querySelector(".mid"), key = slugOf(m.url);
+    if (key && !(mid.tagName === "A" && mid.getAttribute("href").indexOf("/live/") !== 0)) {
+      if (mid.tagName !== "A") { var a = document.createElement("a"); a.className = "mid"; a.textContent = mid.textContent; mid.parentNode.replaceChild(a, mid); mid = a; }
+      mid.setAttribute("href", "/live/?m=" + encodeURIComponent(key) + "&l=" + LEAGUE);
+      mid.setAttribute("aria-label", (m.home || "") + " " + mid.textContent + " " + (m.away || "") + ": live match");
+    }
     var state = row.querySelector(".state");
     if (!state) { state = document.createElement("span"); state.className = "state"; row.insertBefore(state, row.querySelector(".when")); }
     state.textContent = m.status === "finished" ? "Full time" : "Live \\u00b7 " + (m.status_text || "");

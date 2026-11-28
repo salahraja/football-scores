@@ -85,6 +85,13 @@ Every score of a game with a page is itself the link to it (Salah, 2026-11-28: "
 the match info"): the league and club pages' rows and posters (the poster carries the link of the game it steps to), Home's chips and
 poster, and the Results page's scores. The league and club pages' link under each game with a page says "Lineups, stats and ratings" (it said "Shots and touches" until
 2026-11-28, and Salah could find no way in), and the Results page's cards link the same way.
+**The live match page** (`/live/?m=<SportScore slug>&l=<league>`, `src/views/LiveMatchView.vue`; Salah, 2026-11-28: "It shows goal
+scored but I can't click the score to get the match info"): a game on today has no game page until ESPN's detail is in, about six hours
+after full time. Its score (Home's chips and poster, a league page's rows once the live script has the game) opens this page instead,
+built in the browser from SportScore's match detail and read again every minute while the game is on: the score, minute and half-time
+score, ground and referee, both lineups on the same pitch drawing, the goals and cards, and SportScore's stats. SportScore's odds are
+never read (no betting on golboard). A club whose scores are hidden keeps the score, timeline and stats covered until Show. Once the
+game's own page exists, the live page links to it, and every score links there instead.
 **Goal alerts** (2026-11-28, Salah: "Do both"): a notice on a phone for each goal by a club it follows, like FotMob's and
 OneFootball's. The switch is on /following/ (`alertsScript()` in follow.js); it shows only once `/api/push` gives its public key, asks
 the browser's own permission, registers `/alerts-sw.js` (which shows notices and does nothing else: no cache, no page requests) and
