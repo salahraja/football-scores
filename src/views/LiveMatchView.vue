@@ -32,7 +32,24 @@ const pitch = computed(() => {
   const g = match.value && liveLineupGame(match.value);
   return g ? lineupPitch(g, { home: match.value!.home, away: match.value!.away }) : "";
 });
-const LABEL = { goal: "Goal", penalty: "Penalty", "own-goal": "Own goal", yellow: "Yellow card", red: "Red card" } as const;
+const LABEL = { goal: "Goal", penalty: "Penalty", "own-goal": "Own goal", yellow: "Yellow card", red: "Red card", sub: "Substitution" } as const;
+// the timeline's lines, every match fact (Salah, 2026-11-28): goals with the score they made, cards, substitutions, and half time and
+// full time once the game is past them
+const lines = computed(() => {
+  const m = match.value;
+  if (!m) return [];
+  const past = m.status === "finished" || /2nd|second|extra|pen/i.test(m.statusText) || (Number.parseInt(m.minute ?? "", 10) || 0) > 45;
+  const out: { key: string; side: string; text: string }[] = [];
+  let ht = false;
+  m.events.forEach((e, i) => {
+    if (!ht && past && e.minute > 45 && m.ht) { out.push({ key: "ht", side: "break", text: `HT Half time ${m.ht[0]}–${m.ht[1]}` }); ht = true; }
+    const who = e.kind === "sub" ? `${e.player} on${e.other ? `, ${e.other} off` : ""}` : e.player;
+    out.push({ key: String(i), side: e.side, text: `${e.minute}' ${LABEL[e.kind]} ${who}${e.score ? ` · ${e.score[0]}–${e.score[1]}` : ""}`.trim() });
+  });
+  if (!ht && past && m.ht) out.push({ key: "ht", side: "break", text: `HT Half time ${m.ht[0]}–${m.ht[1]}` });
+  if (m.status === "finished" && m.score) out.push({ key: "ft", side: "break", text: `FT Full time ${m.score[0]}–${m.score[1]}` });
+  return out;
+});
 
 async function read() {
   const m = await liveMatch(slug);
@@ -82,10 +99,10 @@ onUnmounted(() => { if (timer) clearInterval(timer); });
         <p class="note">{{ match.home }} {{ match.lineups?.home.formation }}, attacking right · {{ match.away }} {{ match.lineups?.away.formation }}. Places are our reading of the lineup.</p>
       </section>
       <template v-if="!hiddenNow">
-        <section v-if="match.events.length" class="glass">
-          <h2>Goals and cards</h2>
+        <section v-if="lines.length" class="glass">
+          <h2>Timeline</h2>
           <ul class="live__events" data-test="live-events">
-            <li v-for="(e, i) in match.events" :key="i" :class="`ev-${e.side}`">{{ e.minute }}' {{ LABEL[e.kind] }} {{ e.player }}</li>
+            <li v-for="l in lines" :key="l.key" :class="`ev-${l.side}`">{{ l.text }}</li>
           </ul>
         </section>
         <section v-if="match.stats.length" class="glass" data-test="live-stats">
@@ -109,7 +126,7 @@ onUnmounted(() => { if (timer) clearInterval(timer); });
 .live__score { font: 800 3.2rem/1 var(--font-display); color: var(--accent); white-space: nowrap; }
 .live__state { text-align: center; font-weight: 700; } .live__state.onair { color: var(--accent); }
 .live__events { list-style: none; margin: 0; padding: 0; } .live__events li { padding: 6px 0; border-bottom: 1px solid var(--border); }
-.live__events .ev-away { text-align: right; }
+.live__events .ev-away { text-align: right; } .live__events .ev-break { text-align: center; font-weight: 700; color: var(--fg-muted); }
 .live__row { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; text-align: center; margin-top: 8px; }
 .live__bars { display: flex; gap: 3px; } .live__bars span { display: block; height: 6px; border-radius: 3px; } .live__bars .b-home { background: var(--accent); } .live__bars .b-away { background: var(--fg-muted); }
 .live .pitch { display: block; width: 100%; height: auto; margin: 0.5rem 0; }

@@ -76,7 +76,9 @@ export async function today(id: string, date = new Date().toISOString().slice(0,
 // The live match page (/live/; Salah, 2026-11-28: "It shows goal scored but I can't click the score to get the match info"). A game on
 // today has no game page until ESPN's detail is in, about six hours after full time; SportScore's match detail has the score, the
 // minute, both lineups, the goals and cards and a few stats now. Its odds are never read (no betting on golboard).
-export interface LiveEvent { minute: number; kind: "goal" | "penalty" | "own-goal" | "yellow" | "red"; side: "home" | "away"; player: string; text: string }
+// every match fact (Salah, 2026-11-28: "We should put all match facts, including substitutions"): a substitution's player is who came on,
+// `other` who went off; a goal carries the score it made
+export interface LiveEvent { minute: number; kind: "goal" | "penalty" | "own-goal" | "yellow" | "red" | "sub"; side: "home" | "away"; player: string; other: string | null; score: [number, number] | null; text: string }
 export interface LivePlayer { name: string; number: number | null; position: string | null }
 export interface LiveSide { formation: string | null; xi: LivePlayer[]; subs: LivePlayer[] }
 export interface LiveDetail {
@@ -87,18 +89,19 @@ export interface LiveDetail {
 interface RawPlayer { name?: string; number?: number | string | null; position?: string | null }
 interface RawDetail extends Raw {
   live_minute?: string | number | null; round?: string; venue?: string; referee?: string; competition?: string; home_ht_score?: number | string | null; away_ht_score?: number | string | null;
-  incidents?: { time?: number; type?: string; side?: string; player?: string; is_goal?: boolean; is_card?: boolean }[];
+  incidents?: { time?: number; type?: string; side?: string; player?: string; is_goal?: boolean; is_card?: boolean; is_sub?: boolean; player_in?: string; player_out?: string; home_score?: number | string | null; away_score?: number | string | null }[];
   stats?: { label?: string; home?: number | string; away?: number | string; home_pct?: number; suffix?: string }[];
   lineups?: { home_formation?: string | null; away_formation?: string | null; home_xi?: RawPlayer[]; home_subs?: RawPlayer[]; away_xi?: RawPlayer[]; away_subs?: RawPlayer[] };
 }
 const pair = (a: unknown, b: unknown): [number, number] | null => (a == null || b == null || a === "" || b === "" ? null : [Number(a), Number(b)]);
-function kind(type = "", goal = false): LiveEvent["kind"] | null {
+function kind(type = "", goal = false, sub = false): LiveEvent["kind"] | null {
   const t = type.toLowerCase();
+  if (sub || /substitut/.test(t)) return "sub";
   if (/own/.test(t)) return "own-goal";
   if (/pen/.test(t) && (goal || /goal|scored/.test(t) || t === "penalty")) return "penalty";
   if (/red|second yellow/.test(t)) return "red";
   if (/yellow/.test(t)) return "yellow";
-  return goal || /goal/.test(t) ? "goal" : null;  // substitutions and anything else stay off the timeline
+  return goal || /goal/.test(t) ? "goal" : null;  // anything else the feed does not name stays off the timeline
 }
 const player = (p: RawPlayer): LivePlayer => ({ name: String(p.name ?? ""), number: p.number == null || p.number === "" ? null : Number(p.number), position: p.position ?? null });
 
@@ -116,8 +119,11 @@ export async function liveMatch(slug: string): Promise<LiveDetail | null> {
       home: m.home, away: m.away, score: g.score, ht: pair(m.home_ht_score, m.away_ht_score), status: g.status, statusText: m.status_text ?? "", minute: m.live_minute == null || m.live_minute === "" ? null : String(m.live_minute),
       time: m.time, round: m.round ?? null, venue: m.venue ?? null, referee: m.referee ?? null, competition: m.competition ?? null,
       events: (m.incidents ?? []).flatMap((e) => {
-        const k = kind(e.type, !!e.is_goal);
-        return k && (e.side === "home" || e.side === "away") ? [{ minute: Number(e.time) || 0, kind: k, side: e.side, player: e.player ?? "", text: e.type ?? "" }] : [];
+        const k = kind(e.type, !!e.is_goal, !!e.is_sub);
+        if (!k || (e.side !== "home" && e.side !== "away")) return [];
+        const sub = k === "sub";
+        return [{ minute: Number(e.time) || 0, kind: k, side: e.side, player: (sub ? e.player_in || e.player : e.player) ?? "", other: sub ? e.player_out ?? null : null,
+          score: k === "goal" || k === "penalty" || k === "own-goal" ? pair(e.home_score, e.away_score) : null, text: e.type ?? "" }];
       }),
       stats: (m.stats ?? []).filter((x) => x.label).map((x) => ({ label: String(x.label), home: `${x.home ?? ""}${x.suffix ?? ""}`, away: `${x.away ?? ""}${x.suffix ?? ""}`, share: Number(x.home_pct) || 50 })),
       lineups: l && (l.home_xi?.length || l.away_xi?.length) ? { home: side("home"), away: side("away") } : null,
