@@ -30,12 +30,12 @@ onMounted(async () => {
           <p class="status">{{ e.status.type }}</p>
           <div class="teams">
             <div class="side">
-              <span class="score">{{ e.homeScore.current }}</span>
+              <component :is="pageOf(e.homeTeam.name, e.awayTeam.name) ? 'a' : 'span'" class="score" :href="pageOf(e.homeTeam.name, e.awayTeam.name) ?? undefined" :aria-label="pageOf(e.homeTeam.name, e.awayTeam.name) ? `${e.homeTeam.name} ${e.homeScore.current}–${e.awayScore.current} ${e.awayTeam.name}: lineups, stats and ratings` : undefined">{{ e.homeScore.current }}</component>
               <h3>{{ e.homeTeam.name }}</h3>
             </div>
             <span class="vs">vs</span>
             <div class="side">
-              <span class="score">{{ e.awayScore.current }}</span>
+              <component :is="pageOf(e.homeTeam.name, e.awayTeam.name) ? 'a' : 'span'" class="score" :href="pageOf(e.homeTeam.name, e.awayTeam.name) ?? undefined" :aria-label="pageOf(e.homeTeam.name, e.awayTeam.name) ? `${e.homeTeam.name} ${e.homeScore.current}–${e.awayScore.current} ${e.awayTeam.name}: lineups, stats and ratings` : undefined">{{ e.awayScore.current }}</component>
               <h3>{{ e.awayTeam.name }}</h3>
             </div>
           </div>

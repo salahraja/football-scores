@@ -194,6 +194,8 @@ function reveal(key: string) {
   shownKeys.value = [...shownKeys.value, key];
   saveShown(shownKeys.value);
 }
+// the poster's finished game links to its own page (Salah, 2026-11-28: "You should be able to click a match score to get to the match info")
+const posterPage = computed(() => (game.value?.score && game.value.status === "finished" ? pageOf(onPoster.value, game.value.homeId, game.value.awayId) : null));
 const posterHidden = computed(() => !!game.value && hid(game.value.homeId, game.value.awayId, !!game.value.score || game.value.status === "live"));
 // a club hidden in another tab, or on a club page before coming Back to this one, is hidden here too
 const onStorage = (e: StorageEvent) => { if (e.key === HIDE) readHidden(); };
@@ -430,7 +432,7 @@ onMounted(async () => {
           <span ref="scoreEl" class="poster__score poster__unknown" aria-hidden="true" @click="reveal(gameKey(game.homeId, game.awayId))">?–?</span>
           <button type="button" class="poster__show" data-test="show-score" :aria-label="showLabel(game.home, game.away)" @click="reveal(gameKey(game.homeId, game.awayId))">Show score</button>
         </div>
-        <span v-else ref="scoreEl" class="poster__score">{{ game.score ? `${game.score[0]}–${game.score[1]}` : "v" }}</span>
+        <component :is="posterPage ? 'a' : 'span'" v-else ref="scoreEl" class="poster__score" :href="posterPage ?? undefined" :aria-label="posterPage && game.score ? pageLabel(game.home, game.away, `${game.score[0]}–${game.score[1]}`) : undefined">{{ game.score ? `${game.score[0]}–${game.score[1]}` : "v" }}</component>
         <span class="poster__team away" :style="{ '--word': longestWord(game.away) }">{{ game.away }}</span>
         <div v-if="games.length > 1" class="poster__gamenav">
           <button type="button" class="arrow long" aria-label="Previous game" data-test="game-prev" @click="stepGame(-1)"><svg viewBox="0 0 48 24" aria-hidden="true"><path d="M47 12H6M12 5l-7 7 7 7" /></svg></button>

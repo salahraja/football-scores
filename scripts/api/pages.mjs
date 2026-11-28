@@ -150,6 +150,7 @@ h2 { font: 800 1.9rem/1 var(--display); text-transform: uppercase; margin: 0 0 0
   border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
 .games > li:last-child { border-bottom: 0; }
 .games .home { text-align: right; } .games .home, .games .away { overflow-wrap: break-word; hyphens: auto; min-width: 0; }
+a.mid { text-decoration: none; } a.mid:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } .games a.mid:hover { filter: brightness(0.94); }
 .games .mid { font: 800 1.35rem/1 var(--display); padding: 5px 10px; border-radius: 12px; min-width: 3.4rem; text-align: center;
   background: rgb(255 255 255 / 80%); color: #1b1c20; box-shadow: 0 1px 2px rgb(27 28 32 / 12%); }
 .games .state { grid-column: 1 / -1; text-align: center; color: var(--accent); font-weight: 700; font-size: 0.8125rem; }
@@ -285,12 +286,19 @@ ${body}
 const marks = (m) => (m.score ? ` data-game="${esc(m.home)} ${esc(m.away)} ${m.date}"` : ` data-date="${m.date}" data-home="${esc(m.home)}" data-away="${esc(m.away)}"`);
 const mid = (m) => (m.score ? `${m.score.ft[0]}–${m.score.ft[1]}` : (m.time ?? "vs"));  // a lone dash looked like a score
 
+/** A game's score: the link to its game page when it has one (Salah, 2026-11-28: "You should be able to click a match score to get to
+ *  the match info"), plain text otherwise. The poster scripts copy this element whole, so a link follows the game it belongs to. */
+function scoreOf(m, names, detail) {
+  const href = detail?.(m);
+  return href ? `<a class="mid" href="${href}" aria-label="${esc(`${names[m.home]} ${mid(m)} ${names[m.away]}: lineups, stats and ratings`)}">${esc(mid(m))}</a>` : `<span class="mid">${esc(mid(m))}</span>`;
+}
+
 function game(m, names, today = null, detail = null) {
   const late = today && !m.score && m.date < today ? " · result not in" : "";
   // the link to a game's own page sits outside the parts live.js rewrites (home, mid, away, when)
   // it says what is behind it (Salah, 2026-11-28: "There's no way to click into the match info"; it said "Shots and touches")
   const more = detail?.(m) ? `<a class="more" href="${detail(m)}" aria-label="${esc(`${names[m.home]} ${mid(m)} ${names[m.away]}: lineups, stats and ratings`)}">Lineups, stats and ratings</a>` : "";
-  return `<li${marks(m)}><span class="home">${esc(names[m.home])}</span><span class="mid">${esc(mid(m))}</span><span class="away">${esc(names[m.away])}</span><span class="when">${esc(m.round ?? "")} · ${short(m.date)}${late}</span>${more}</li>`;
+  return `<li${marks(m)}><span class="home">${esc(names[m.home])}</span>${scoreOf(m, names, detail)}<span class="away">${esc(names[m.away])}</span><span class="when">${esc(m.round ?? "")} · ${short(m.date)}${late}</span>${more}</li>`;
 }
 
 /** The games of a league season that have a page of their own (api/v1/<league>/<season>/games, from ESPN): a function from a match to
@@ -438,13 +446,13 @@ ${log}
 }
 
 /** The poster's game: the week's first unscored game that has kicked off or is about to (live scores fill it), else the latest result. */
-function featured(week, latest, names, today) {
+function featured(week, latest, names, today, detail = null) {
   const m = week.find((g) => g.date >= today) ?? latest[0] ?? week[0];
   if (!m) return "";
   // the arrows step through the page's games (live.js shows them; without it the poster just shows this game)
   const arrow = (dir, step, label) => `<button class="arrow ${dir}" type="button" data-step="${step}" aria-label="${label}" hidden><span aria-hidden="true">${step < 0 ? "‹" : "›"}</span></button>`;
   const longest = Math.max(...`${names[m.home]} ${names[m.away]}`.split(/\s+/).map((w) => w.length));
-  return `<div class="feature"${marks(m)} style="--w: ${longest}">${arrow("prev", -1, "Previous game")}<span class="home">${esc(names[m.home])}</span><span class="mid">${esc(mid(m))}</span><span class="away">${esc(names[m.away])}</span>${arrow("next", 1, "Next game")}<span class="when">${esc(m.round ?? "")} · ${short(m.date)}</span></div>`;
+  return `<div class="feature"${marks(m)} style="--w: ${longest}">${arrow("prev", -1, "Previous game")}<span class="home">${esc(names[m.home])}</span>${scoreOf(m, names, detail)}<span class="away">${esc(names[m.away])}</span>${arrow("next", 1, "Next game")}<span class="when">${esc(m.round ?? "")} · ${short(m.date)}</span></div>`;
 }
 
 function leaguePage(league, competition, api, before, after, zonesFor) {
@@ -497,7 +505,7 @@ ${list.rows.map((r) => `<tr class="leader"><td class="pos">${r.rank}</td><th sco
   const go = (l, dir, word) => `<a class="arrow ${dir}" href="/leagues/${l.id}/" aria-label="${word} league: ${esc(l.name)}"><span aria-hidden="true">${dir === "prev" ? "‹" : "›"}</span></a>`;
   const body = `<header class="poster">
 <div class="titlebar">${go(before, "prev", "Previous")}<h1 style="--n: ${Math.max(...league.name.split(/\s+/).map((w) => w.length))}">${esc(league.name)}</h1>${go(after, "next", "Next")}</div>
-${featured(week, latest, teams, today)}
+${featured(week, latest, teams, today, detail)}
 <p class="note">${esc(league.country)} · ${esc(season)} · ${upTo}</p>
 </header>
 <main class="board">
@@ -636,7 +644,8 @@ export function liveScript() {
     if (!all.length) return;
     var at = all.findIndex(function (li) { return text(li, ".home") === text(feature, ".home") && text(li, ".away") === text(feature, ".away"); });
     var li = all[(at + by + all.length) % all.length];
-    [".home", ".mid", ".away", ".when"].forEach(function (k) { feature.querySelector(k).textContent = text(li, k); });
+    [".home", ".away", ".when"].forEach(function (k) { feature.querySelector(k).textContent = text(li, k); });
+    feature.replaceChild(li.querySelector(".mid").cloneNode(true), feature.querySelector(".mid"));  // the score, and its link to the game's page
     ["date", "home", "away", "state", "game"].forEach(function (k) { if (li.dataset[k]) feature.dataset[k] = li.dataset[k]; else delete feature.dataset[k]; });
     [".state", ".events"].forEach(function (k) {
       var mine = feature.querySelector(k), theirs = li.querySelector(k);
@@ -704,7 +713,8 @@ export function liveScript() {
     if (!poster || !on || poster.dataset.state === "live" || poster.dataset.pinned) return;
     ["home", "away", "date", "state"].forEach(function (k) { poster.dataset[k] = on.dataset[k]; });
     delete poster.dataset.game;
-    [".home", ".mid", ".away", ".when"].forEach(function (k) { poster.querySelector(k).textContent = on.querySelector(k).textContent; });
+    [".home", ".away", ".when"].forEach(function (k) { poster.querySelector(k).textContent = on.querySelector(k).textContent; });
+    poster.replaceChild(on.querySelector(".mid").cloneNode(true), poster.querySelector(".mid"));
     var ps = poster.querySelector(".state");
     if (!ps) { ps = document.createElement("span"); ps.className = "state"; poster.insertBefore(ps, poster.querySelector(".when")); }
     ps.textContent = on.querySelector(".state").textContent;
@@ -1256,7 +1266,7 @@ ${rows.map((r) => `<tr class="row"${r.status ? ` data-zone="${esc(r.status)}"` :
   const longest = Math.max(...t.name.split(/\s+/).map((w) => w.length));
   const body = `<header class="poster">
 <div class="titlebar solo"><span aria-hidden="true"></span><h1 style="--n: ${longest}">${esc(t.name)}</h1><span aria-hidden="true"></span></div>
-${featured(week, latest, teams, today)}
+${featured(week, latest, teams, today, detail)}
 <p class="note">${esc(t.region)} · ${esc(t.season)} · ${upTo}${t.finals ? ` · ${esc(t.finals)}` : ""}</p>
 </header>
 <main class="board">
