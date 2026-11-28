@@ -740,6 +740,69 @@ export function liveScript() {
  *  game everywhere on the page and for the rest of the visit (sessionStorage "golboard.shown"). Nothing is removed from the page, so the
  *  live script keeps writing under the cover and a tap shows the score as it stands. Headlines that name a marked club are covered the
  *  same way, and so are a club page's place, record and form. The league table is left alone: it cannot be hidden for one club. */
+/** Goal alerts (netlify/functions/push.mts, goal-watch.mts; Salah, 2026-11-28, "Do both"). On /following/ it shows the switch once
+ *  /api/push gives its key; on every page that loads follow.js, a phone with alerts on sends its clubs again when they changed. */
+export function alertsScript() {
+  return `(function () {
+  var FOLLOWING = "golboard.following", HIDE = "golboard.hideScores", SENT = "golboard.alertClubs";
+  function list(key) { try { var v = JSON.parse(localStorage.getItem(key) || "[]"); return Array.isArray(v) ? v.filter(function (x) { return typeof x === "string"; }) : []; } catch (e) { return []; } }
+  function clubs() { var hidden = list(HIDE); return list(FOLLOWING).filter(function (c) { return hidden.indexOf(c) < 0; }); }
+  function remember(v) { try { localStorage.setItem(SENT, JSON.stringify(v)); } catch (e) {} }
+  var can = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  var box = document.getElementById("alerts"), button = document.getElementById("alerts-toggle"), state = document.getElementById("alerts-state");
+  function say(t) { if (state) state.textContent = t; }
+  function send(sub) {
+    var c = clubs();
+    return fetch("/api/push", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ subscription: sub.toJSON(), clubs: c }) })
+      .then(function (r) { if (!r.ok) throw new Error("refused"); remember(c); return c; });
+  }
+  function current() {
+    if (!can) return Promise.resolve(null);
+    return navigator.serviceWorker.getRegistration("/").then(function (reg) { return reg ? reg.pushManager.getSubscription() : null; }).catch(function () { return null; });
+  }
+  // every page: a phone with alerts on whose clubs changed since they were last sent sends them again
+  current().then(function (sub) { if (sub && JSON.stringify(clubs()) !== JSON.stringify(list(SENT))) send(sub).catch(function () {}); });
+  if (!box || !button) return;
+  var standalone = window.matchMedia && window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  if (!can) {
+    if (/iPhone|iPad|iPod/.test(navigator.userAgent) && !standalone) {
+      box.hidden = false; button.hidden = true;
+      say("On an iPhone, alerts come to the Home Screen app: tap Share, then Add to Home Screen, and open golboard from there.");
+    }
+    return;
+  }
+  function key64(b) { var p = "=".repeat((4 - (b.length % 4)) % 4), s = atob((b + p).replace(/-/g, "+").replace(/_/g, "/")), out = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) out[i] = s.charCodeAt(i); return out; }
+  function show(on) {
+    button.setAttribute("aria-pressed", on ? "true" : "false");
+    button.textContent = on ? "Turn off goal alerts" : "Turn on goal alerts";
+  }
+  fetch("/api/push").then(function (r) { return r.ok ? r.json() : null; }).then(function (cfg) {
+    if (!cfg || !cfg.key) return;
+    box.hidden = false;
+    current().then(function (sub) { show(!!sub); if (sub) say(clubs().length ? "On for " + clubs().length + (clubs().length === 1 ? " club." : " clubs.") : "On, but you follow no club yet."); });
+    button.addEventListener("click", function () {
+      button.disabled = true;
+      current().then(function (sub) {
+        if (sub) {
+          return sub.unsubscribe().then(function () {
+            return fetch("/api/push", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ endpoint: sub.endpoint }) });
+          }).then(function () { remember([]); show(false); say("Off. This phone's address is forgotten."); });
+        }
+        if (!clubs().length) { say("Follow a club first: tap its star on a table or a club page."); return; }
+        return Notification.requestPermission().then(function (p) {
+          if (p !== "granted") { say("Alerts need this browser's permission; it was not given."); return; }
+          return navigator.serviceWorker.register("/alerts-sw.js", { scope: "/" })
+            .then(function () { return navigator.serviceWorker.ready; })
+            .then(function (reg) { return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key64(cfg.key) }); })
+            .then(send).then(function (c) { show(true); say("On for " + c.length + (c.length === 1 ? " club." : " clubs.")); });
+        });
+      }).catch(function () { say("That did not work; try again in a moment."); }).then(function () { button.disabled = false; });
+    });
+  }).catch(function () {});
+})();
+`;
+}
+
 export function hideScript() {
   return `(function () {
   if (window.__golboardHide) window.__golboardHide.stop();
@@ -1122,6 +1185,12 @@ ${groups.join("\n")}
 <p class="note"><a href="/?setup=1">Set up golboard again</a>: your leagues, clubs, national teams and players.</p>
 <noscript><p class="note">Following needs JavaScript.</p></noscript>
 </section>
+<section class="glass" id="alerts" hidden>
+<h2>Goal alerts</h2>
+<p class="note">A notice on this phone for each goal by a club you follow, as it goes in. golboard keeps only this phone's push address and the clubs you follow (not the ones whose scores you hide), and forgets both when you turn alerts off.</p>
+<button type="button" class="dent" id="alerts-toggle" aria-pressed="false">Turn on goal alerts</button>
+<p class="note" id="alerts-state" aria-live="polite"></p>
+</section>
 <section class="glass" id="hide">
 <h2>Hide scores</h2>
 <p class="note" id="hide-none">Watching a game later? Tick a club and its scores stay covered until you tap Show. Follow a club first and it shows here.</p>
@@ -1297,7 +1366,7 @@ function qualifying(b, format, api) {
 export function pages({ api = "public/api/v1", out = "public", zones = loadZones, pickem = pickemData() } = {}) {
   const { competitions } = JSON.parse(readFileSync(join(api, "competitions.json"), "utf8"));
   const byId = new Map(competitions.map((c) => [c.id, c]));
-  const files = new Map([["site.css", CSS + GAME_CSS], ["live.js", liveScript()], ["follow.js", followScript() + hideScript()], ["pickem.js", pickemScript()]]);  // hiding scores rides in follow.js: both are about your clubs, and a page keeps to two scripts
+  const files = new Map([["site.css", CSS + GAME_CSS], ["live.js", liveScript()], ["follow.js", followScript() + hideScript() + alertsScript()], ["pickem.js", pickemScript()]]);  // hiding scores rides in follow.js: both are about your clubs, and a page keeps to two scripts
   for (const font of FONTS) files.set(`fonts/${font}`, readFileSync(join(HERE, "assets", "fonts", font)));
   const served = leagues().filter((l) => byId.has(l.id));
   served.forEach((league, i) => files.set(`${league.id}/index.html`, leaguePage(league, byId.get(league.id), api,

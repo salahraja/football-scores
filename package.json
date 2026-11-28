@@ -8,7 +8,7 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev",
-    "build": "vue-tsc --noEmit && astro build && node scripts/csp.mjs",
+    "build": "vue-tsc --noEmit && tsc -p tsconfig.functions.json && astro build && node scripts/csp.mjs",
     "preview": "astro preview",
     "test": "vitest run",
     "typecheck": "vue-tsc --noEmit",
@@ -30,8 +30,10 @@
   },
   "dependencies": {
     "@astrojs/vue": "^5.1.4",
+    "@netlify/blobs": "11.1.9",
     "astro": "^5.18.2",
-    "vue": "^3.5.0"
+    "vue": "^3.5.0",
+    "web-push": "3.6.7"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
