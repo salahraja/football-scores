@@ -36,24 +36,42 @@ export function lineupRows(starters, formation) {
   return rows;
 }
 
+// A name is 2.25 px type, at most 0.67 of that wide a letter (measured on the live page, 2026-11-28), and keeps GAP metres clear of
+// any other name: Salah's look at the live site found Doumbia, Ajorque and Sinayoko 0.9 m and 2 m apart, reading as one run.
+const LETTER = 2.25 * 0.67, GAP = 2.5, UNDER = 5.6, OVER = -3.5;
+/** Where a name goes: under its shirt if that keeps clear of every shirt and the names already placed, else over it, else a line further
+ *  out, else nudged 3 m sideways; when nothing is clear, the spot it overlaps least. Returns [x offset, y offset]. */
+function placeName(placed, x, y, name) {
+  const half = (name.length * LETTER + GAP) / 2;
+  const box = ([dx, dy]) => ({ x0: x + dx - half, x1: x + dx + half, y0: y + dy - 1.9, y1: y + dy + 0.3 });
+  const overlap = (b) => placed.reduce((sum, o) => sum + Math.max(0, Math.min(b.x1, o.x1) - Math.max(b.x0, o.x0)) * Math.max(0, Math.min(b.y1, o.y1) - Math.max(b.y0, o.y0)), 0);
+  const tries = [[0, UNDER], [0, OVER], [0, UNDER + 2.4], [0, OVER - 2.4], [-3, UNDER], [3, UNDER], [-3, OVER], [3, OVER]];
+  const best = tries.find((t) => overlap(box(t)) < 1e-6) ?? tries.reduce((a, t) => (overlap(box(t)) < overlap(box(a)) ? t : a));
+  placed.push(box(best));
+  return best;
+}
+
 /** Both starting elevens on one pitch: home on the left half attacking right, away on the right half attacking left. Empty when either
  *  side cannot be drawn. */
 export function lineupPitch(game, names) {
   const sides = ["home", "away"].map((s) => lineupRows(game.players.filter((p) => p.side === s && p.starter), game[s]?.formation));
   if (sides.some((r) => !r)) return "";
-  const men = sides.flatMap((rows, k) => {
+  // every shirt's spot first, so a name can keep clear of all of them, not only of the shirts drawn before it
+  const spots = sides.flatMap((rows, k) => {
     const s = k ? "away" : "home";
     return rows.flatMap((row, r) => row.map((p, i) => {
-      // the keeper on the line; the outfield from 17 m to 44 m, or 47 m for a four-line shape so its rows are 10 m apart
-      const span = rows.length - 1 >= 4 ? 30 : 27;
-      const depthX = r === 0 ? 3.5 : 17 + ((r - 1) * span) / Math.max(1, rows.length - 2);
-      const x = s === "home" ? depthX : L - depthX;
+      // the keeper on the line, the outfield from 17 m to 44 m: the two front lines stay 17 m apart across halfway
+      const depthX = r === 0 ? 3.5 : 17 + ((r - 1) * 27) / Math.max(1, rows.length - 2);
       const along = ((i + 1) * W) / (row.length + 1);  // the team's left first: the top for home (attacking right), the bottom for away
-      const y = s === "home" ? along : W - along;
-      const surname = p.name.split(/\s+/).slice(-1)[0];
-      return `<g class="man ${s}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><title>${esc(`${p.name}${p.number !== null ? `, ${p.number}` : ""}${p.position ? `, ${p.position}` : ""}`)}</title>`
-        + `<circle r="2.7"/><text class="num" y="1">${p.number ?? ""}</text><text class="nm" y="5.6">${esc(surname)}</text></g>`;
+      return { s, p, x: Number((s === "home" ? depthX : L - depthX).toFixed(1)), y: Number((s === "home" ? along : W - along).toFixed(1)) };
     }));
+  });
+  const placed = spots.map(({ x, y }) => ({ x0: x - 2.7, x1: x + 2.7, y0: y - 2.7, y1: y + 2.7 }));  // the shirts, which no name may cover
+  const men = spots.map(({ s, p, x, y }) => {
+    const surname = p.name.split(/\s+/).slice(-1)[0];
+    const [nameX, nameY] = placeName(placed, x, y, surname);
+    return `<g class="man ${s}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><title>${esc(`${p.name}${p.number !== null ? `, ${p.number}` : ""}${p.position ? `, ${p.position}` : ""}`)}</title>`
+      + `<circle r="2.7"/><text class="num" y="1">${p.number ?? ""}</text><text class="nm"${nameX ? ` x="${nameX}"` : ""} y="${nameY}">${esc(surname)}</text></g>`;
   });
   const said = `${names.home} ${game.home.formation} against ${names.away} ${game.away.formation}`;
   return `<svg class="pitch lineup" viewBox="-7 -2 ${L + 14} ${W + 4}" role="img" aria-labelledby="lineup-t"><title id="lineup-t">${esc(said)}</title>${lines()}${men.join("")}</svg>`;
