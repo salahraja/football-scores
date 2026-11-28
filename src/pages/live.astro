@@ -1,0 +1,5 @@
+---
+import Page from "../layouts/Page.astro";
+import LiveMatchView from "../views/LiveMatchView.vue";
+---
+<Page title="Live match | golboard" current="/live" description="A game that is on: the score and minute, both lineups, the goals and cards, the stats."><LiveMatchView client:only="vue" /></Page>

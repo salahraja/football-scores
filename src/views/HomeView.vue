@@ -29,6 +29,8 @@ const list = ref<Competition[]>([]);
 const pages = ref<Record<string, Record<string, string>>>({});
 const pageOf = (league: string, home: string, away: string) => { const name = pages.value[league]?.[`${home}-${away}`]; return name ? `/leagues/${league}/${name}/` : null; };
 const pageLabel = (home: string, away: string, score: string) => `${home} ${score} ${away}: lineups, stats and ratings`;
+// a game of today with no page yet opens the live match page (LiveMatchView; Salah, 2026-11-28: "It shows goal scored but I can't click the score")
+const liveHref = (slug: string | null | undefined, league: string) => (slug ? `/live/?m=${encodeURIComponent(slug)}&l=${league}` : null);
 // Built as HTML with Serie A chosen; the league in the address, if any, is opened once the page runs (so the built HTML and the
 // first render in the browser agree).
 const chosen = ref(HOME);
@@ -162,7 +164,7 @@ watch([() => list.value, () => onPoster.value], async ([all, id]) => {
 }, { immediate: true });
 const games = computed(() => {
   const ids = (home: string, away: string) => ({ homeId: teamId(home), awayId: teamId(away) });
-  if (nowGames.value.length) return nowGames.value.map((g) => ({ home: g.home, away: g.away, ...ids(g.home, g.away), score: g.score, status: g.status, text: g.text }));
+  if (nowGames.value.length) return nowGames.value.map((g) => ({ home: g.home, away: g.away, ...ids(g.home, g.away), score: g.score, status: g.status, text: g.text, slug: g.slug }));
   if (cup.value) return cupDay.value.map((g) => ({ home: g.home, away: g.away, ...ids(g.home, g.away), score: g.score, status: g.status, text: g.text }));
   if (other.value) return other.value.matches.map((m) => ({ home: m.home, away: m.away, homeId: m.homeId, awayId: m.awayId, score: m.score as [number, number] | null, status: "finished", text: other.value!.round }));
   return (newest.value?.events ?? []).map((e) => ({ home: e.homeTeam.name, away: e.awayTeam.name, homeId: idFor(e.homeTeam.name), awayId: idFor(e.awayTeam.name), score: [e.homeScore.current, e.awayScore.current] as [number, number] | null, status: "finished", text: `Matchday ${newest.value?.round} · ${note}` }));
@@ -195,7 +197,11 @@ function reveal(key: string) {
   saveShown(shownKeys.value);
 }
 // the poster's finished game links to its own page (Salah, 2026-11-28: "You should be able to click a match score to get to the match info")
-const posterPage = computed(() => (game.value?.score && game.value.status === "finished" ? pageOf(onPoster.value, game.value.homeId, game.value.awayId) : null));
+const posterPage = computed(() => {
+  const g = game.value as (typeof game.value & { slug?: string | null }) | null;
+  if (!g) return null;
+  return (g.score && g.status === "finished" ? pageOf(onPoster.value, g.homeId, g.awayId) : null) ?? liveHref(g.slug, onPoster.value);
+});
 const posterHidden = computed(() => !!game.value && hid(game.value.homeId, game.value.awayId, !!game.value.score || game.value.status === "live"));
 // a club hidden in another tab, or on a club page before coming Back to this one, is hidden here too
 const onStorage = (e: StorageEvent) => { if (e.key === HIDE) readHidden(); };
@@ -432,7 +438,7 @@ onMounted(async () => {
           <span ref="scoreEl" class="poster__score poster__unknown" aria-hidden="true" @click="reveal(gameKey(game.homeId, game.awayId))">?–?</span>
           <button type="button" class="poster__show" data-test="show-score" :aria-label="showLabel(game.home, game.away)" @click="reveal(gameKey(game.homeId, game.awayId))">Show score</button>
         </div>
-        <component :is="posterPage ? 'a' : 'span'" v-else ref="scoreEl" class="poster__score" :href="posterPage ?? undefined" :aria-label="posterPage && game.score ? pageLabel(game.home, game.away, `${game.score[0]}–${game.score[1]}`) : undefined">{{ game.score ? `${game.score[0]}–${game.score[1]}` : "v" }}</component>
+        <component :is="posterPage ? 'a' : 'span'" v-else ref="scoreEl" class="poster__score" :href="posterPage ?? undefined" :aria-label="posterPage ? pageLabel(game.home, game.away, game.score ? `${game.score[0]}–${game.score[1]}` : 'v') : undefined">{{ game.score ? `${game.score[0]}–${game.score[1]}` : "v" }}</component>
         <span class="poster__team away" :style="{ '--word': longestWord(game.away) }">{{ game.away }}</span>
         <div v-if="games.length > 1" class="poster__gamenav">
           <button type="button" class="arrow long" aria-label="Previous game" data-test="game-prev" @click="stepGame(-1)"><svg viewBox="0 0 48 24" aria-hidden="true"><path d="M47 12H6M12 5l-7 7 7 7" /></svg></button>
@@ -493,6 +499,7 @@ onMounted(async () => {
               <span class="match__h">{{ m.home }}</span>
               <button v-if="hid(teamId(m.home), teamId(m.away), !!m.score || m.status === 'live')" type="button" class="dent match__s reveal" :aria-label="showLabel(m.home, m.away)" @click="reveal(gameKey(teamId(m.home), teamId(m.away)))">Show</button>
               <a v-else-if="m.score && m.status === 'finished' && pageOf(onPoster, teamId(m.home), teamId(m.away))" class="dent match__s" :href="pageOf(onPoster, teamId(m.home), teamId(m.away))!" :aria-label="pageLabel(m.home, m.away, `${m.score[0]}–${m.score[1]}`)">{{ m.score[0] }}–{{ m.score[1] }}</a>
+              <a v-else-if="m.slug" class="dent match__s" :href="liveHref(m.slug, onPoster)!" :aria-label="`${m.home} ${m.score ? `${m.score[0]}–${m.score[1]}` : 'v'} ${m.away}: live match`">{{ m.score ? `${m.score[0]}–${m.score[1]}` : m.text.replace("Today ", "") }}</a>
               <span v-else class="dent match__s">{{ m.score ? `${m.score[0]}–${m.score[1]}` : m.text.replace("Today ", "") }}</span>
               <span>{{ m.away }}</span>
             </div>
