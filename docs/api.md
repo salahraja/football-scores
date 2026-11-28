@@ -77,6 +77,14 @@ as two step lines, a dot on a goal, drawn as SVG at build time; shots ESPN gave 
 results newest first, as chips said in words for a screen reader. It answers to the table box's own width: a tight box drops W, D and L
 first, and only a phone-narrow one drops Form, which the club page shows anyway. Each game page has **Previous meetings**, the two clubs'
 earlier league games in every season on file, up to six, newest first. A club's next game says how their last meeting ended.
+**Ratings** (`scripts/api/ratings.mjs`, 2026-11-28): our own rating for every player on for 15 minutes or more, 3.0 to 10.0 from 6.0,
+built only from what our game files hold: goals (+1, a penalty +0.6), assists (+0.8), the xG of chances not scored (+0.5 a unit), a
+keeper's saves (+0.25) and shots on target kept out against their xG (+0.3 a unit), a clean sheet for a keeper or defender (+0.6),
+goals conceded while on (-0.25), the result (+/-0.2), outfield touches (+0.01, at most +0.8), cards (-0.3, -1.5), own goals (-1) and
+missed penalties (-0.5). A game page lists each side's best three with every point said in words, the rest folded, and the rules under
+How we rate; `player-season.json` and the player pages carry each game's rating and the season's average. It cannot see tackles, passes
+or duels, and says so. SofaScore's and FotMob's ratings are their own (Opta, behind their apps) and are not used. On the 19 real Serie A
+games of 7-22 November 2026: median 6.4, 90% at 7.6 or below; position means 6.4 to 6.7.
 Each page says how far its results go, gives kick-off times in the league's own time zone (`clock` in `data/api/leagues.json`), and
 credits only the sources it used. "This week" comes first: every unscored game up to three days ahead (a game from before the build day
 with no score is waiting for its result, never "next").

@@ -282,7 +282,9 @@
           "zones": { "type": "array", "items": { "$ref": "#/$defs/count" }, "minItems": 30, "maxItems": 30 },
           "games": { "type": "array", "items": { "type": "object", "required": ["game", "date", "title", "minutes", "goals", "assists", "shots", "xg", "touches"], "additionalProperties": false, "properties": {
             "game": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9-]+$" }, "date": { "$ref": "#/$defs/date" }, "title": { "type": "string", "minLength": 1 },
-            "minutes": { "$ref": "#/$defs/count" }, "goals": { "$ref": "#/$defs/count" }, "assists": { "$ref": "#/$defs/count" }, "shots": { "$ref": "#/$defs/count" }, "xg": { "type": "number", "minimum": 0 }, "touches": { "$ref": "#/$defs/count" } } } } } } }
+            "minutes": { "$ref": "#/$defs/count" }, "goals": { "$ref": "#/$defs/count" }, "assists": { "$ref": "#/$defs/count" }, "shots": { "$ref": "#/$defs/count" }, "xg": { "type": "number", "minimum": 0 }, "touches": { "$ref": "#/$defs/count" },
+            "rating": { "description": "Our rating for the game (scripts/api/ratings.mjs, 3.0 to 10.0); null for under 15 minutes.", "type": ["number", "null"] } } } },
+          "rating": { "description": "The average of the season's rated games; null when none is rated. Optional: files built before ratings have none.", "type": ["number", "null"] } } } }
       }
     },
 

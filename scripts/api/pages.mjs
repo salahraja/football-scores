@@ -400,8 +400,9 @@ function playerPages(league, season, api) {
     const row = (label, v) => `<tr><th scope="row">${label}</th><td>${v}</td></tr>`;
     const numbers = [row("Games", `${p.apps}${p.starts !== p.apps ? ` (${p.starts} started)` : ""}`), row("Minutes", p.minutes), row("Goals", `${p.goals}${p.penalties ? ` (${p.penalties} from the spot)` : ""}`),
       row("Assists", p.assists), row("Shots", `${p.shots}${p.shots ? `, ${p.onTarget} on target` : ""}`), row("Expected goals", `${p.xg.toFixed(2)}${p.noXg ? ` <span class="note">(${p.noXg} without an xG)</span>` : ""}`),
-      row("Goals and assists per 90", per90(p.goals + p.assists, p.minutes)), row("Touches", p.touches)].join("\n");
-    const log = p.games.map((g) => `<tr><td class="left">${esc(short(g.date))}</td><th scope="row" class="left"><a href="/leagues/${league.id}/${esc(g.game)}/">${esc(g.title)}</a></th><td>${g.minutes}'</td><td>${g.goals}</td><td>${g.assists}</td><td>${g.shots}</td><td>${g.xg.toFixed(2)}</td></tr>`).join("\n");
+      row("Goals and assists per 90", per90(p.goals + p.assists, p.minutes)), row("Touches", p.touches),
+      ...(p.rating !== null && p.rating !== undefined ? [row("Average rating", `${p.rating.toFixed(1)} <span class="note">(ours, from ${gamesWord(p.games.filter((g) => g.rating !== null).length)}; how we rate is on each game page)</span>`)] : [])].join("\n");
+    const log = p.games.map((g) => `<tr><td class="left">${esc(short(g.date))}</td><th scope="row" class="left"><a href="/leagues/${league.id}/${esc(g.game)}/">${esc(g.title)}</a></th><td>${g.minutes}'</td><td>${g.goals}</td><td>${g.assists}</td><td>${g.shots}</td><td>${g.xg.toFixed(2)}</td><td>${g.rating === null || g.rating === undefined ? "–" : g.rating.toFixed(1)}</td></tr>`).join("\n");
     const body = `<header class="poster">
 <h1 style="--n: ${Math.max(...p.name.split(/\s+/).map((w) => w.length))}">${esc(p.name)}</h1>
 <p class="stand"><b><a href="/leagues/${league.id}/${esc(p.team)}/">${esc(club)}</a></b>${p.position ? ` · ${esc(POS[p.position] ?? p.position)}` : ""}${p.number !== null ? ` · #${p.number}` : ""}</p>
@@ -422,7 +423,7 @@ ${zoneMap(p.zones, p.name, `s${id}`)}
 <section class="glass" id="games">
 <h2>Game by game</h2>
 <div class="scroll"><table class="standings">
-<thead><tr><th scope="col" class="left">Date</th><th scope="col" class="left">Game</th><th scope="col"><abbr title="Minutes">Min</abbr></th><th scope="col"><abbr title="Goals">G</abbr></th><th scope="col"><abbr title="Assists">A</abbr></th><th scope="col"><abbr title="Shots">Sh</abbr></th><th scope="col"><abbr title="Expected goals">xG</abbr></th></tr></thead>
+<thead><tr><th scope="col" class="left">Date</th><th scope="col" class="left">Game</th><th scope="col"><abbr title="Minutes">Min</abbr></th><th scope="col"><abbr title="Goals">G</abbr></th><th scope="col"><abbr title="Assists">A</abbr></th><th scope="col"><abbr title="Shots">Sh</abbr></th><th scope="col"><abbr title="Expected goals">xG</abbr></th><th scope="col"><abbr title="Our rating">Rating</abbr></th></tr></thead>
 <tbody>
 ${log}
 </tbody></table></div>
