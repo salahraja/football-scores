@@ -1,6 +1,8 @@
 // Each player's season, added up from the game files we publish (ESPN's detail; the goal, Salah 2026-11-28: FotMob and SofaScore give every
 // player a season page). It covers the games ESPN has detail for, and the pages say how many.
 
+import { ratingFor } from "./ratings.mjs";
+
 const clock = (m) => { const [base, extra] = String(m ?? "").replace(/'/g, "").split("+"); return (Number(base) || 0) + (Number(extra) || 0); };
 const FULL = 90;
 
@@ -28,7 +30,7 @@ export function seasonByPlayer(files, matches, teams) {
       const minutes = minutesPlayed(g, p.id);
       if (!minutes && !g.events.some((e) => e.kind === "sub" && e.player === p.id)) continue;
       const s = (out[p.id] ??= { name: p.name, team: null, position: p.position ?? null, number: p.number ?? null, apps: 0, starts: 0, minutes: 0, goals: 0,
-        penalties: 0, assists: 0, shots: 0, onTarget: 0, xg: 0, noXg: 0, touches: 0, zones: Array(30).fill(0), games: [] });
+        penalties: 0, assists: 0, shots: 0, onTarget: 0, xg: 0, noXg: 0, touches: 0, zones: Array(30).fill(0), rating: null, games: [] });
       const shots = g.shots.filter((x) => x.player === p.id);
       const scored = g.events.filter((e) => (e.kind === "goal" || e.kind === "penalty") && e.player === p.id);
       const assists = g.events.filter((e) => e.kind === "goal" && e.other === p.id).length;
@@ -39,9 +41,14 @@ export function seasonByPlayer(files, matches, teams) {
       s.assists += assists; s.shots += shots.length; s.onTarget += shots.filter((x) => x.outcome === "goal" || x.outcome === "saved").length;
       s.xg += xg; s.noXg += shots.filter((x) => x.xg === null).length; s.touches += touches;
       (g.touches[p.id] ?? []).forEach((n, i) => { s.zones[i] += n; });
-      s.games.unshift({ game: name, date: m.date, title, minutes, goals: scored.length, assists, shots: shots.length, xg: Math.round(xg * 100) / 100, touches });
+      const rating = ratingFor(g, p.id)?.rating ?? null;  // null for under 15 minutes (ratings.mjs)
+      s.games.unshift({ game: name, date: m.date, title, minutes, goals: scored.length, assists, shots: shots.length, xg: Math.round(xg * 100) / 100, touches, rating });
     }
   }
-  for (const s of Object.values(out)) s.xg = Math.round(s.xg * 100) / 100;
+  for (const s of Object.values(out)) {
+    s.xg = Math.round(s.xg * 100) / 100;
+    const rated = s.games.filter((x) => x.rating !== null);
+    s.rating = rated.length ? Math.round((rated.reduce((a, x) => a + x.rating, 0) / rated.length) * 10) / 10 : null;  // the average of the games rated
+  }
   return out;
 }

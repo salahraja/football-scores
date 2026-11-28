@@ -118,6 +118,34 @@ function xgRace(game, names) {
 }
 
 import { lineupPitch } from "./lineup.mjs";
+import { RULES, ratingsOf } from "./ratings.mjs";
+
+const fmt = (x) => (x > 0 ? `+${x}` : String(x));
+/** Every player's rating (ratings.mjs), each side best first, with the points that made it, and how we rate; nothing when nobody played
+ *  15 minutes. Our own, from ESPN's goals, cards, shots and touches: SofaScore's and FotMob's are theirs, behind their apps. */
+function ratingsBox(game, names, playerHref) {
+  const all = ratingsOf(game);
+  if (!Object.keys(all).length) return "";
+  const side = (s) => game.players.filter((p) => p.side === s && all[p.id]).sort((a, b) => all[b.id].rating - all[a.id].rating || (a.number ?? 99) - (b.number ?? 99)).map((p) => {
+    const { rating, parts } = all[p.id], href = playerHref(p.id);
+    const who = href ? `<a href="${esc(href)}">${esc(p.name)}</a>` : esc(p.name);
+    const band = rating >= 7.5 ? " hi" : rating < 6 ? " lo" : "";
+    return `<li><b class="rate${band}">${rating.toFixed(1)}</b> ${who}<span class="why">${parts.length ? parts.map(([w, x]) => `${esc(w)} ${fmt(x)}`).join(" · ") : "Nothing on the sheet"}</span></li>`;
+  });
+  return `<section class="glass" id="ratings">
+<h2>Ratings</h2>
+${["home", "away"].map((s) => { const all = side(s), top = all.slice(0, 3), rest = all.slice(3);  // the best three; the rest folded, so a phone is not 2,500 px of names
+  return `<h3>${esc(names[s])}</h3>\n<ol class="ratings">\n${top.join("\n")}\n</ol>`
+    + (rest.length ? `\n<details><summary>All ${all.length} ${esc(names[s])} ratings<span class="chev" aria-hidden="true">›</span></summary>\n<ol class="ratings" start="4">\n${rest.join("\n")}\n</ol>\n</details>` : ""); }).join("\n")}
+<details><summary>How we rate<span class="chev" aria-hidden="true">›</span></summary>
+<p class="note">Our own rating, from ESPN's goals, cards, substitutions, every shot's xG and touches. It cannot see tackles, passes or duels, so it is fairer to attackers and keepers than to defenders and midfielders. SofaScore's and FotMob's ratings are their own and not shown here.</p>
+<table class="standings sides"><tbody>
+${RULES.map(([what, points]) => `<tr><th scope="row">${esc(what)}</th><td>${esc(points)}</td></tr>`).join("\n")}
+</tbody></table>
+</details>
+</section>`;
+}
+
 
 /** The two starting elevens on a pitch in their formations, and each bench (players who came on marked), or nothing when ESPN's
  *  positions and formations do not add up. */
@@ -178,6 +206,7 @@ ${zoneMap(sum(ids(s)), names[s], `t${s}`)}
 ${players(s)}`).join("\n")}
 </section>` : `<section class="glass"><p class="note">ESPN has no positions for this game, so there is no shot map or touch map.</p></section>`;
   return `${lineups(game, names)}
+${ratingsBox(game, names, playerHref)}
 <section class="glass" id="timeline">
 <h2>Timeline</h2>
 <ol class="timeline">
@@ -208,6 +237,10 @@ export const GAME_CSS = `
 .lineup .man circle { stroke-width: 0.35; } .lineup .man.home circle { fill: var(--accent); stroke: #fff; } .lineup .man.away circle { fill: var(--fg); stroke: var(--bg); }
 .lineup .man text { text-anchor: middle; font-family: var(--sans); } .lineup .num { font-size: 2.6px; font-weight: 800; dominant-baseline: middle; }
 .lineup .man.home .num { fill: #fff; } .lineup .man.away .num { fill: var(--bg); } .lineup .nm { font-size: 2.25px; font-weight: 600; fill: var(--fg); }
+.ratings { list-style: none; margin: 0 0 12px; padding: 0; } .ratings li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.ratings .rate { display: inline-block; min-width: 2.6em; margin-right: 6px; padding: 1px 0; border-radius: 6px; text-align: center; font-variant-numeric: tabular-nums; background: var(--line); }
+.ratings .rate.hi { background: var(--accent); color: #fff; } .ratings .rate.lo { background: transparent; box-shadow: inset 0 0 0 1px var(--muted); color: var(--muted); }
+.ratings .why { display: block; margin: 2px 0 0 calc(2.6em + 6px); font-size: 0.85em; color: var(--muted); }
 .shot { stroke-width: 0.45; fill: none; } .shot.home { stroke: var(--accent); } .shot.away { stroke: var(--fg); }
 .shot.goal.home { fill: var(--accent); } .shot.goal.away { fill: var(--fg); } .shot.saved { stroke-width: 1; } .shot.blocked { stroke-dasharray: 0.9 0.6; }
 .pitch .z0 { fill: transparent; } .pitch .z1 { fill: #f8d9d4; } .pitch .z2 { fill: #f3aca2; } .pitch .z3 { fill: #e57669; } .pitch .z4 { fill: #ca382f; } .pitch .z5 { fill: #8a1714; }
