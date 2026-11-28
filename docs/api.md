@@ -187,6 +187,10 @@ shape (a faded "?–?") with a **Show score** button under it.
   (`netlify/plugins/espn-cache`, Netlify's build cache). Each game file links to ESPN's page for it. Checked on 25 November 2026: in
   Juventus 4-0 Venezia the shots per side (13 and 13) and Venezia's expected goals (0.83) equal ESPN's own box score; the goals in the
   timeline equal the score in every game read. Eredivisie and Primeira Liga shots carry no expected goals.
+  **The season's older games** (Salah, 2026-11-28, "Do both"): each build fetched only the last three days, so games before about
+  25 November had no game page. Netlify's build (only: `ESPN_HISTORY` in `netlify.toml`) now also walks the leagues back through the
+  season, about 20 days and at most 100 games a build at the same pace, remembering how far it got in `data/espn/history.json` (kept in
+  the build cache), until 1 August; after that it asks nothing more. About ten builds of five extra minutes each fill the season.
 - **A second witness:** a score Wikipedia's grid filled in that ESPN's game contradicts is not used; the game waits for openfootball
   and `meta.json` names it (`espn.overruled`). On 23 November 2026 the grid said Juventus 0-10 Venezia for a 4-0, and the table had
   counted it. On Netlify, whose builds keep no ESPN data between runs, the witness sees only the last three days, so that
