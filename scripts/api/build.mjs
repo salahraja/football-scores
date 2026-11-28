@@ -198,6 +198,8 @@ export function build({ input = "data/openfootball", wikipedia = join(ROOT, "dat
       if (squads) files.set(`${base}/players.json`, { competition: league.id, season, ...squads });
       const games = gameFiles(join(espn, season, league.id), parsed.matches, parsed.teams, overruled);
       for (const [name, body] of games?.files ?? []) files.set(`${base}/games/${name}.json`, { competition: league.id, season, ...body });
+      // the season's game pages by name, so Home can link a result to its page (Salah, 2026-11-28)
+      if (games?.files.size) files.set(`${base}/games.json`, { competition: league.id, season, games: [...games.files.keys()].sort() });
       if (games?.files.size) files.set(`${base}/player-latest.json`, { competition: league.id, season, players: latestByPlayer(games.files, parsed.matches, parsed.teams) });
       // each player's season from the same games (players.mjs; the goal, 2026-11-28): the player pages and the assist and xG leaders
       if (games?.files.size) files.set(`${base}/player-season.json`, { competition: league.id, season, games: games.files.size,
@@ -245,6 +247,7 @@ export function build({ input = "data/openfootball", wikipedia = join(ROOT, "dat
     files.set(`${base}/teams.json`, { tournament: t.id, season: t.season, teams });
     const detail = gameFiles(join(espn, t.season, t.id), matches, teams, [], hidden);
     for (const [name, body] of detail?.files ?? []) files.set(`${base}/games/${name}.json`, { competition: t.id, season: t.season, ...body });
+    if (detail?.files.size) files.set(`${base}/games.json`, { competition: t.id, season: t.season, games: [...detail.files.keys()].sort() });
     current.set(t.id, { matches, teams });  // today.json carries the cups' and internationals' games too, under the tournament's id
     const finished = matches.filter((m) => m.status === "finished");
     meta.tournaments[t.id] = { [t.season]: { finished: finished.length, scheduled: matches.length - finished.length,

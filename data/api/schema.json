@@ -266,6 +266,14 @@
       }
     },
 
+    "gameIndex": {
+      "description": "A league's or tournament's season's game pages (games/<name>.json, and /leagues/<id>/<name>/ on the site), by name, sorted: the date, then the home and away team ids. Only seasons with at least one game.",
+      "type": "object", "required": ["competition", "season", "games"], "additionalProperties": false,
+      "properties": {
+        "competition": { "type": "string", "minLength": 1 }, "season": { "type": "string", "minLength": 1 },
+        "games": { "type": "array", "items": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9-]+$" } } }
+    },
+
     "playerSeason": {
       "description": "Each player's season in a league, added up from the games with detail (games/*.json; `games` says how many): appearances, starts, minutes (from substitutions and red cards), goals (penalties in, own goals out), assists, shots, shots on target, ESPN's xG (shots without one counted in noXg, not guessed), touches, the 30 touch zones added up, and each game newest first. Only players who started or came on.",
       "type": "object",
