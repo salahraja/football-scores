@@ -126,3 +126,15 @@ describe("the guard in the page's head", () => {
     expect(document.documentElement.classList.contains("hiding")).toBe(false);
   });
 });
+
+describe("sharing a covered result", () => {
+  // Share posters (#72) and hidden scores (#65) met on the poster, 2026-11-28: the shared picture carries the score, so a covered game
+  // has no Share button until it is shown
+  it("has no Share button while the score is covered, and gets one once it is shown", async () => {
+    local.set("golboard.hideScores", '["arsenal"]');
+    const w = await premierLeague();
+    expect(w.find('[data-test="hero"] [data-test="share"]').exists()).toBe(false);
+    await w.get('[data-test="show-score"]').trigger("click");
+    expect(w.find('[data-test="hero"] [data-test="share"]').exists()).toBe(true);
+  });
+});
