@@ -59,6 +59,11 @@ dark theme works, a title and a description on each map for screen readers. A pa
 positions for AFCON qualifying, so those pages have the timeline and numbers only. A hidden team's game (Israel) gets no file and no page. No framework (in our test on a
 throttled phone a plain page showed in 376 ms against 912 ms for the Vue app), one stylesheet (`/leagues/site.css`) and the two fonts
 (OFL) served from `/leagues/fonts/`, light and dark.
+**Lineups** (`scripts/api/lineup.mjs`, 2026-11-28): a game page opens with both starting elevens on one pitch in their formations,
+home on the left attacking right. The rows come from the formation ("4-2-3-1"), the order from how deep each ESPN position plays (CD,
+LB, DM, CM, AM, LW, F...), and left to right from its L or R; the page says it is our reading of ESPN's positions. Each bench folds
+under it, with the players who came on marked. Left out when the positions do not add up to the formation (all 19 real Serie A games
+of 7–22 November 2026 were drawn).
 **Player pages and leaders** (`scripts/api/players.mjs`, 2026-11-28): every player who played gets `/leagues/<league>/players/<id>/`:
 the season's numbers (games, minutes, goals, assists, shots, xG, goals and assists per 90, touches), a heat map of every touch, and a
 game-by-game log linking each game's page. The league page adds **Expected goals** and **Assists** leaders, top ten each. Both say how
