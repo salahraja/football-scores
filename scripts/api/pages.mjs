@@ -288,7 +288,8 @@ const mid = (m) => (m.score ? `${m.score.ft[0]}–${m.score.ft[1]}` : (m.time ??
 function game(m, names, today = null, detail = null) {
   const late = today && !m.score && m.date < today ? " · result not in" : "";
   // the link to a game's own page sits outside the parts live.js rewrites (home, mid, away, when)
-  const more = detail?.(m) ? `<a class="more" href="${detail(m)}">Shots and touches</a>` : "";
+  // it says what is behind it (Salah, 2026-11-28: "There's no way to click into the match info"; it said "Shots and touches")
+  const more = detail?.(m) ? `<a class="more" href="${detail(m)}" aria-label="${esc(`${names[m.home]} ${mid(m)} ${names[m.away]}: lineups, stats and ratings`)}">Lineups, stats and ratings</a>` : "";
   return `<li${marks(m)}><span class="home">${esc(names[m.home])}</span><span class="mid">${esc(mid(m))}</span><span class="away">${esc(names[m.away])}</span><span class="when">${esc(m.round ?? "")} · ${short(m.date)}${late}</span>${more}</li>`;
 }
 
