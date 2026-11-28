@@ -55,7 +55,10 @@
     "type": "Substitution",
     "type_id": 9,
     "side": "home",
-    "player": "Home Sub 14"
+    "player": "",
+    "is_sub": true,
+    "player_in": "Home Sub 14",
+    "player_out": "Home Mid 7"
    },
    {
     "time": 64,

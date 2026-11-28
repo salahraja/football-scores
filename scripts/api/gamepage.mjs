@@ -170,10 +170,21 @@ const KIND = { goal: "Goal", penalty: "Penalty", "own-goal": "Own goal", yellow:
 export function gameBody(game, names, { playerHref = () => null } = {}) {
   const byId = new Map(game.players.map((p) => [p.id, p]));
   const who = (id) => byId.get(id)?.name ?? "Unknown player";
-  const timeline = game.events.map((e) => {
+  // every match fact (Salah, 2026-11-28: "We should put all match facts, including substitutions"): each goal says the score it made
+  // (an own goal counts for the side it helps, which is the event's side), and half time and full time are marked with theirs
+  const score = [0, 0], line = (h, a) => `${h}–${a}`;
+  const half = (m) => (Number(String(m).replace(/'/g, "").split("+")[0]) || 0) <= 45;  // "45'+2'" is the first half's added time
+  let ht = null;
+  const rows = game.events.map((e) => {
+    const before = ht === null && !half(e.minute) ? `<li class="ev break"><span class="min">HT</span><span>Half time · ${(ht = line(score[0], score[1]))}</span></li>\n` : "";
+    if (["goal", "penalty", "own-goal"].includes(e.kind)) score[e.side === "home" ? 0 : 1] += 1;
+    const made = ["goal", "penalty", "own-goal"].includes(e.kind) ? ` <span class="sc">${line(score[0], score[1])}</span>` : "";
     const more = e.kind === "sub" ? ` on, ${esc(who(e.other))} off` : e.kind === "goal" && e.other ? ` <span class="note">(assist ${esc(who(e.other))})</span>` : "";
-    return `<li class="ev ${e.side} ${e.kind}"><span class="min">${esc(e.minute)}</span><span><b>${KIND[e.kind]}</b> · ${esc(who(e.player))}${more}<span class="note"> · ${esc(names[e.side])}</span></span></li>`;
-  }).join("\n");
+    return `${before}<li class="ev ${e.side} ${e.kind}"><span class="min">${esc(e.minute)}</span><span><b>${KIND[e.kind]}</b> · ${esc(who(e.player))}${more}<span class="note"> · ${esc(names[e.side])}</span>${made}</span></li>`;
+  });
+  if (game.events.length && ht === null) rows.push(`<li class="ev break"><span class="min">HT</span><span>Half time · ${line(score[0], score[1])}</span></li>`);
+  if (game.events.length) rows.push(`<li class="ev break"><span class="min">FT</span><span>Full time · ${line(score[0], score[1])}</span></li>`);
+  const timeline = rows.join("\n");
   const side = (s, test = () => true) => game.shots.filter((x) => x.side === s && test(x));
   const onTarget = (x) => x.outcome === "goal" || x.outcome === "saved";
   const hasXg = game.shots.length && game.shots.every((x) => x.xg !== null);
@@ -241,6 +252,7 @@ export const GAME_CSS = `
 .ratings .rate { display: inline-block; min-width: 2.6em; margin-right: 6px; padding: 1px 0; border-radius: 6px; text-align: center; font-variant-numeric: tabular-nums; background: var(--line); }
 .ratings .rate.hi { background: var(--accent); color: #fff; } .ratings .rate.lo { background: transparent; box-shadow: inset 0 0 0 1px var(--muted); color: var(--muted); }
 .ratings .why { display: block; margin: 2px 0 0 calc(2.6em + 6px); font-size: 0.85em; color: var(--muted); }
+.timeline .sc { margin-left: 6px; font-weight: 800; } .timeline .break { font-weight: 700; color: var(--muted); }
 .shot { stroke-width: 0.45; fill: none; } .shot.home { stroke: var(--accent); } .shot.away { stroke: var(--fg); }
 .shot.goal.home { fill: var(--accent); } .shot.goal.away { fill: var(--fg); } .shot.saved { stroke-width: 1; } .shot.blocked { stroke-dasharray: 0.9 0.6; }
 .pitch .z0 { fill: transparent; } .pitch .z1 { fill: #f8d9d4; } .pitch .z2 { fill: #f3aca2; } .pitch .z3 { fill: #e57669; } .pitch .z4 { fill: #ca382f; } .pitch .z5 { fill: #8a1714; }

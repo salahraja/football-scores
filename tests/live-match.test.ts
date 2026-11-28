@@ -25,7 +25,8 @@ describe("a live match's detail", () => {
     stub(raw);
     const m = (await liveMatch("alpha-fc-vs-beta-united-abc123"))!;
     expect(m).toMatchObject({ home: "Alpha FC", away: "Beta United", score: [2, 1], ht: [1, 0], status: "live", minute: "67", round: "Round 12", venue: "Alpha Park", referee: "Cy Ref" });
-    expect(m.events.map((e) => [e.minute, e.kind, e.side, e.player])).toEqual([[19, "goal", "home", "Home Nine"], [35, "yellow", "away", "Away Back 4"], [52, "penalty", "away", "Away Fwd 9"], [64, "goal", "home", "Home Mid 10"]]);
+    // Salah, 2026-11-28 (owner's reversal): "We should put all match facts, including substitutions"
+    expect(m.events.map((e) => [e.minute, e.kind, e.side, e.player, e.other])).toEqual([[19, "goal", "home", "Home Nine", null], [35, "yellow", "away", "Away Back 4", null], [52, "penalty", "away", "Away Fwd 9", null], [60, "sub", "home", "Home Sub 14", "Home Mid 7"], [64, "goal", "home", "Home Mid 10", null]]);
     expect(m.stats[0]).toEqual({ label: "Ball Possession", home: "59%", away: "41%", share: 59 });
     expect(JSON.stringify(m)).not.toMatch(/odds|price|1X2/);
   });
@@ -50,7 +51,8 @@ describe("the live match page", () => {
     expect(w.get('[data-test="live-score"]').text()).toBe("2–1");
     expect(w.get('[data-test="live-state"]').text()).toContain("67'");
     expect(w.find("svg.pitch.lineup").exists()).toBe(true);
-    expect(w.findAll('[data-test="live-events"] li').map((li) => li.text())).toEqual(["19' Goal Home Nine", "35' Yellow card Away Back 4", "52' Penalty Away Fwd 9", "64' Goal Home Mid 10"]);
+    // Salah, 2026-11-28 (owner's reversal): every match fact, substitutions included, each goal with its score, half time marked
+    expect(w.findAll('[data-test="live-events"] li').map((li) => li.text())).toEqual(["19' Goal Home Nine · 1–0", "35' Yellow card Away Back 4", "HT Half time 1–0", "52' Penalty Away Fwd 9 · 1–1", "60' Substitution Home Sub 14 on, Home Mid 7 off", "64' Goal Home Mid 10 · 2–1"]);
     expect(w.get('[data-test="live-stats"]').text()).toContain("Ball Possession");
     expect(w.html()).toContain('href="https://sportscore.com"');
     expect(w.html()).not.toMatch(/odds|1X2/i);
