@@ -64,9 +64,13 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
 .poster h1 { font: 800 min(22vw, calc((100vw - 150px) / (var(--n, 8) * 0.52)), 17rem)/0.82 var(--display); color: var(--accent);
   text-transform: uppercase; margin: 0; letter-spacing: -0.01em; overflow-wrap: normal; }
 .titlebar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px; max-width: 72rem; margin: 0 auto; }
-.arrow { display: inline-grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 999px; cursor: pointer; text-decoration: none;
-  font: 800 1.75rem/1 var(--display); color: var(--fg); background: var(--glass); -webkit-backdrop-filter: saturate(180%) blur(28px);
-  backdrop-filter: saturate(180%) blur(28px); box-shadow: inset 0 1px 0 var(--rim), 0 8px 20px -10px rgb(27 28 32 / 40%); }
+/* Home's arrows (src/styles/base.css; Salah, 2026-11-28: "Why are the arrows for switching games this style on other pages?"): red,
+   drawn, no pill; chevrons beside the league's name, long arrows to step through games; the tap area stays 44px */
+.arrow { display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 0; cursor: pointer; text-decoration: none; background: none; color: var(--accent); }
+.arrow svg { width: 42px; height: 42px; fill: none; stroke: currentColor; stroke-width: 4.4; stroke-linecap: butt; stroke-linejoin: miter; }
+.titlebar .arrow { width: 52px; height: 60px; } .titlebar .arrow svg { width: 44px; height: 44px; }
+.feature .arrow { width: 78px; height: 44px; } .feature .arrow svg { width: 78px; height: 39px; stroke-width: 3.6; }
+@media (min-width: 900px) { .titlebar .arrow { width: 104px; height: 104px; } .titlebar .arrow svg { width: 96px; height: 96px; } .feature .arrow { width: 96px; height: 52px; } .feature .arrow svg { width: 96px; height: 48px; } }
 .arrow:active { transform: scale(0.94); }
 .arrow[hidden] { display: none; }
 .feature .arrow[hidden] { display: inline-grid; visibility: hidden; }  /* keeps the score centred before the script shows them */
@@ -85,7 +89,7 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
     grid-template-areas: "home home home" "mid mid mid" "away away away" "state state state" "events events events" "prev when next"; }
   .poster .feature .home, .poster .feature .away { text-align: center; font-size: min(9vw, calc((100vw - 40px) / (var(--w, 8) * 0.55))); }
   .feature .prev { justify-self: end; } .feature .next { justify-self: start; }
-  .arrow { width: 40px; height: 40px; }
+  .feature .arrow { width: 64px; } .feature .arrow svg { width: 64px; height: 32px; }
 }
 .feature .home { text-align: right; } .feature .away { text-align: left; }
 .feature .mid { font: 800 clamp(3rem, 12vw, 9.5rem)/0.85 var(--display); color: var(--accent); white-space: nowrap; }
@@ -450,7 +454,7 @@ function featured(week, latest, names, today, detail = null) {
   const m = week.find((g) => g.date >= today) ?? latest[0] ?? week[0];
   if (!m) return "";
   // the arrows step through the page's games (live.js shows them; without it the poster just shows this game)
-  const arrow = (dir, step, label) => `<button class="arrow ${dir}" type="button" data-step="${step}" aria-label="${label}" hidden><span aria-hidden="true">${step < 0 ? "‹" : "›"}</span></button>`;
+  const arrow = (dir, step, label) => `<button class="arrow ${dir}" type="button" data-step="${step}" aria-label="${label}" hidden>${step < 0 ? '<svg viewBox="0 0 48 24" aria-hidden="true"><path d="M47 12H6M12 5l-7 7 7 7" /></svg>' : '<svg viewBox="0 0 48 24" aria-hidden="true"><path d="M1 12h41M36 5l7 7-7 7" /></svg>'}</button>`;
   const longest = Math.max(...`${names[m.home]} ${names[m.away]}`.split(/\s+/).map((w) => w.length));
   return `<div class="feature"${marks(m)} style="--w: ${longest}">${arrow("prev", -1, "Previous game")}<span class="home">${esc(names[m.home])}</span>${scoreOf(m, names, detail)}<span class="away">${esc(names[m.away])}</span>${arrow("next", 1, "Next game")}<span class="when">${esc(m.round ?? "")} · ${short(m.date)}</span></div>`;
 }
@@ -502,7 +506,7 @@ ${list.rows.map((r) => `<tr class="leader"><td class="pos">${r.rank}</td><th sco
 </tbody>
 </table>
 </section>` : "");
-  const go = (l, dir, word) => `<a class="arrow ${dir}" href="/leagues/${l.id}/" aria-label="${word} league: ${esc(l.name)}"><span aria-hidden="true">${dir === "prev" ? "‹" : "›"}</span></a>`;
+  const go = (l, dir, word) => `<a class="arrow ${dir}" href="/leagues/${l.id}/" aria-label="${word} league: ${esc(l.name)}">${dir === "prev" ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12H6M12 5l-7 7 7 7" /></svg>' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h16M12 5l7 7-7 7" /></svg>'}</a>`;
   const body = `<header class="poster">
 <div class="titlebar">${go(before, "prev", "Previous")}<h1 style="--n: ${Math.max(...league.name.split(/\s+/).map((w) => w.length))}">${esc(league.name)}</h1>${go(after, "next", "Next")}</div>
 ${featured(week, latest, teams, today, detail)}
