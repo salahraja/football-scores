@@ -47,6 +47,16 @@ export async function gamePages(c: Competition): Promise<Record<string, string>>
   }
 }
 
+/** A league season's club ids by the names the API gives them (teams.json), as Home matches names; empty when it cannot be read. */
+export async function teamIds(c: Competition): Promise<Record<string, string>> {
+  try {
+    const { teams } = await read<{ teams: Record<string, string> }>(`${c.id}/${c.current}/teams.json`);
+    return Object.fromEntries(Object.entries(teams).map(([id, name]) => [name, id]));
+  } catch {
+    return {};
+  }
+}
+
 /** The zone a place in the table falls in, if any. */
 export function zoneOf(zones: Zone[], position: number): Zone | undefined {
   return zones.find((z) => position >= z.from && position <= z.to);
