@@ -1,11 +1,11 @@
 <script setup lang="ts">
-// golboard chat, dev only (docs/superpowers/specs/2026-12-04-golboard-chat-design.md). Talks to python/chat_server.py on this Mac; every
+// golboard chat, dev only (docs/superpowers/specs/2026-12-04-golboard-chat-design.md). Talks to python/chat_server.py through astro dev; every
 // question carries the clubs this device hides (golboard.hideScores) so the server keeps their scores out of the answer. Page.astro mounts it
 // only under import.meta.env.DEV, so it never reaches the built site.
 import { nextTick, ref } from "vue";
 import { loadHidden } from "../data/hide";
 
-const ENDPOINT = "http://127.0.0.1:8095/chat";
+const ENDPOINT = "/__chat/chat"; // astro dev passes /__chat on to python/chat_server.py (astro.config.mjs)
 const NOT_RUNNING = "Start the chat server: python3 python/chat_server.py";
 
 type Turn = { role: "user" | "assistant"; content: string; looked?: string[] };

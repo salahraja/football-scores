@@ -31,7 +31,7 @@ describe("the golboard chat panel", () => {
     vi.stubGlobal("fetch", fetch);
     await ask(mount(ChatPanel), "Who is top of Serie A?");
     const [url, init] = fetch.mock.calls[0];
-    expect(url).toBe("http://127.0.0.1:8095/chat");
+    expect(url).toBe("/__chat/chat");  // same origin: astro dev passes it on, so a phone on the Wi-Fi works too
     const body = JSON.parse(init.body);
     expect(body.messages.at(-1)).toEqual({ role: "user", content: "Who is top of Serie A?" });
     expect(body.hidden_clubs).toEqual(["juventus"]);
@@ -58,5 +58,7 @@ describe("the golboard chat panel", () => {
     expect(readFileSync("src/layouts/Page.astro", "utf8")).not.toContain("ChatPanel");
     const config = readFileSync("astro.config.mjs", "utf8");
     expect(config).toMatch(/if \(command === "dev"\) injectScript\("page", 'import "\/src\/dev\/chat\.ts";'\)/);
+    // the dev server (not the build) passes /__chat on to the chat server, which stays on 127.0.0.1
+    expect(config).toMatch(/updateConfig\(\{ vite: \{ server: \{ proxy: \{ "\/__chat": \{ target: "http:\/\/127\.0\.0\.1:8095"/);
   });
 });

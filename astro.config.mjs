@@ -8,8 +8,10 @@ import vue from "@astrojs/vue";
 const devChat = {
   name: "golboard-dev-chat",
   hooks: {
-    "astro:config:setup": ({ command, injectScript }) => {
+    "astro:config:setup": ({ command, injectScript, updateConfig }) => {
       if (command === "dev") injectScript("page", 'import "/src/dev/chat.ts";');
+      // Same-origin chat requests, so a phone on the Wi-Fi (npx astro dev --host) reaches it; the chat server stays on 127.0.0.1.
+      if (command === "dev") updateConfig({ vite: { server: { proxy: { "/__chat": { target: "http://127.0.0.1:8095", rewrite: (p) => p.replace(/^\/__chat/, "") } } } } });
     },
   },
 };
