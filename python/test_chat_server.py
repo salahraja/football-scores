@@ -6,7 +6,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from chat_server import ROUND_CAP, answer  # noqa: E402
+from chat_server import ROUND_CAP, SYSTEM as SYSTEM_TEXT, answer  # noqa: E402
 from chat_tools import Data  # noqa: E402
 
 F = os.path.join(HERE, "fixtures", "chat", "v1")
@@ -84,6 +84,11 @@ class ChatLoop(unittest.TestCase):
         self.assertIn("Today is 2026-12-04", system["content"])
         self.assertIn("Only use facts from the tools", system["content"])
         self.assertEqual(fake.bodies[0]["temperature"], 0)
+
+    def test_markdown_is_stripped_to_plain_text(self):
+        out = run(ASK, Fake(reply("Juve play on **Sunday, 6 December** — *at home* to `Udinese`.")))
+        self.assertEqual(out["reply"], "Juve play on Sunday, 6 December — at home to Udinese.")
+        self.assertIn("Plain text only", SYSTEM_TEXT)
 
     def test_history_capped_at_10(self):
         fake = Fake(reply("ok"))

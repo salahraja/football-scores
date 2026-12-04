@@ -36,13 +36,23 @@ If the tools can't answer (players, goalscorers, transfers, news and anything ou
 A game with status "result not in yet" has been played but golboard doesn't have the result yet: say so, never call it upcoming.
 If a score comes back as "hidden", the viewer hid that club to avoid spoilers: never guess it, say it's hidden and they can reveal it.
 If find_team returns several clubs, ask which one they mean.
-Football and golboard only. No predictions, odds or betting. Answer in one to three short sentences."""
+Football and golboard only. No predictions, odds or betting. Answer in one to three short sentences. Plain text only: no Markdown."""
 
 
 def _post(body):
     req = urllib.request.Request(MODEL_URL, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=120) as resp:
         return json.loads(resp.read())
+
+
+def _plain(text):
+    """The panel shows text, not Markdown: drop bold, italics, inline code and heading marks a model writes anyway."""
+    text = re.sub(r"<think>.*?</think>", "", text or "", flags=re.S)
+    text = re.sub(r"(\*\*|__)(.+?)\1", r"\2", text)
+    text = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"\1", text)
+    text = re.sub(r"`([^`]+)`", r"\1", text)
+    text = re.sub(r"(?m)^#{1,6}\s+", "", text)
+    return text.strip()
 
 
 def _clean(messages):
@@ -70,7 +80,7 @@ def answer(messages, *, data, hidden, revealed, today, post=_post):
             msg = (post(body).get("choices") or [{}])[0].get("message") or {}
             calls = msg.get("tool_calls") or []
             if not calls:
-                text = re.sub(r"<think>.*?</think>", "", msg.get("content") or "", flags=re.S).strip()
+                text = _plain(msg.get("content") or "")
                 return {"reply": text or "I couldn't find an answer to that.", "looked_up": looked_up}
             if len(looked_up) >= ROUND_CAP:
                 break
