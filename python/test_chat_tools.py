@@ -1,4 +1,5 @@
 """Tests for python/chat_tools.py (golboard chat lookups). Standard library only: python3 -I -m unittest discover -s python"""
+import json
 import os
 import sys
 import unittest
@@ -47,6 +48,27 @@ class ChatTools(unittest.TestCase):
     def test_tables_are_not_covered_like_the_site(self):
         # docs/api.md "Hide scores": the league tables are not covered; only game scores are.
         self.assertEqual(self.d.table("it-1")[4]["points"], 1)
+
+    def test_a_past_game_still_scheduled_is_marked_result_not_in(self):
+        got = {m["id"]: m["status"] for m in self.d.matches("it-1", today="2026-12-07")}
+        self.assertEqual(got["it-1:2026-12-06:juventus-roma"], "result not in yet")
+        self.assertEqual(got["it-1:2026-12-07:roma-inter"], "scheduled")  # today's game is still to come
+        self.assertEqual(got["it-1:2026-11-01:juventus-como"], "finished")
+
+    def test_status_filter_scheduled_leaves_out_results_not_in(self):
+        got = self.d.matches("it-1", status="scheduled", today="2026-12-07")
+        self.assertEqual([m["id"] for m in got], ["it-1:2026-12-07:roma-inter"])
+
+    def test_reads_a_site_over_http(self):
+        import io
+        from unittest import mock
+        body = json.dumps({"competitions": [{"id": "it-1", "name": "Serie A", "current": "2026-27"}]}).encode()
+        with mock.patch("chat_tools.urllib.request.urlopen", return_value=io.BytesIO(body)) as opened:
+            d = Data("https://example.test/api/v1")
+            self.assertEqual(d.competitions()[0]["id"], "it-1")
+            d.competitions()
+        self.assertEqual(opened.call_count, 1)  # cached
+        self.assertEqual(opened.call_args[0][0].full_url, "https://example.test/api/v1/competitions.json")
 
     def test_find_team_short_names(self):
         self.assertEqual(slugs(self.d.find_team("Juve")), ["juventus"])

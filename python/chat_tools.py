@@ -6,7 +6,9 @@ that club, so the model never sees the result. League tables are not covered, as
 """
 import json
 import os
+import time
 import unicodedata
+import urllib.request
 
 # Short names people use that neither the slug nor the club's name contains.
 ALIASES = {
@@ -21,16 +23,30 @@ def _fold(text):
 
 
 class Data:
+    """golboard's API from a folder (public/api/v1, or test fixtures) or from a site over https (what the live site shows).
+    Read files are kept for FRESH_SECONDS, so a long chat session still sees new results."""
+
+    FRESH_SECONDS = 600
+
     def __init__(self, root):
-        self.root = root
+        self.root = root.rstrip("/")
         self._cache = {}
 
     def _read(self, *parts):
-        path = os.path.join(self.root, *parts)
-        if path not in self._cache:
-            with open(path, encoding="utf-8") as f:
-                self._cache[path] = json.load(f)
-        return self._cache[path]
+        remote = self.root.startswith(("http://", "https://"))
+        where = "/".join([self.root, *parts]) if remote else os.path.join(self.root, *parts)
+        hit = self._cache.get(where)
+        if hit and time.monotonic() - hit[0] < self.FRESH_SECONDS:
+            return hit[1]
+        if remote:
+            req = urllib.request.Request(where, headers={"User-Agent": "golboard-chat"})
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                value = json.loads(resp.read())
+        else:
+            with open(where, encoding="utf-8") as f:
+                value = json.load(f)
+        self._cache[where] = (time.monotonic(), value)
+        return value
 
     def competitions(self):
         return [{"id": c["id"], "name": c["name"], "country": c.get("country", ""), "season": c["current"]}
@@ -50,14 +66,19 @@ class Data:
         rows = self._read(competition, self._season(competition), "table.json")["table"]
         return [{**r, "name": names.get(r["team"], r["team"])} for r in rows]
 
-    def matches(self, competition, team=None, status=None, date_from=None, date_to=None, hidden=frozenset(), revealed=frozenset()):
+    def matches(self, competition, team=None, status=None, date_from=None, date_to=None, hidden=frozenset(), revealed=frozenset(), today=None):
+        """A game dated before `today` that the feed still calls scheduled is "result not in yet": golboard's source lags, and the
+        chat must not offer it as upcoming."""
         names = self._names(competition)
         covered = set(hidden) - set(revealed)
         out = []
         for m in self._read(competition, self._season(competition), "matches.json")["matches"]:
+            state = m["status"]
+            if state == "scheduled" and today and m["date"] < today:
+                state = "result not in yet"
             if team and team not in (m["home"], m["away"]):
                 continue
-            if status and m["status"] != status:
+            if status and state != status:
                 continue
             if (date_from and m["date"] < date_from) or (date_to and m["date"] > date_to):
                 continue
@@ -67,7 +88,7 @@ class Data:
             out.append({"id": m["id"], "date": m["date"], "time": m.get("time", ""), "kickoff": m.get("kickoff", ""),
                         "round": m.get("round", ""), "home": m["home"], "away": m["away"],
                         "home_name": names.get(m["home"], m["home"]), "away_name": names.get(m["away"], m["away"]),
-                        "status": m["status"], "score": score})
+                        "status": state, "score": score})
         return sorted(out, key=lambda m: m["kickoff"] or m["date"])
 
     def find_team(self, name):
@@ -96,14 +117,14 @@ TOOLS = [
     {"type": "function", "function": {"name": "table", "description": "A league's current table, top first.",
                                        "parameters": {"type": "object", "properties": {"competition": {"type": "string"}}, "required": ["competition"]}}},
     {"type": "function", "function": {
-        "name": "matches", "description": "A league's games this season, oldest first. Filter by club id, status (finished|scheduled) and dates (YYYY-MM-DD). A score of \"hidden\" is a spoiler the viewer hid.",
+        "name": "matches", "description": "A league's games this season, oldest first. Filter by club id, status (finished|scheduled) and dates (YYYY-MM-DD). A score of \"hidden\" is a spoiler the viewer hid; status \"result not in yet\" is a past game golboard has no result for.",
         "parameters": {"type": "object", "properties": {
             "competition": {"type": "string"}, "team": {"type": "string"}, "status": {"type": "string", "enum": ["finished", "scheduled"]},
             "date_from": {"type": "string"}, "date_to": {"type": "string"}}, "required": ["competition"]}}},
 ]
 
 
-def call(data, name, args, hidden, revealed):
+def call(data, name, args, hidden, revealed, today=None):
     """One tool call by name, as a JSON-able dict; any problem comes back as {"error": ...} for the model to read."""
     try:
         args = args or {}
@@ -119,7 +140,7 @@ def call(data, name, args, hidden, revealed):
                 raise TypeError("competition must be a league id such as it-1")
             return {"matches": data.matches(comp, team=args.get("team") or None, status=args.get("status") or None,
                                             date_from=args.get("date_from") or None, date_to=args.get("date_to") or None,
-                                            hidden=hidden, revealed=revealed)}
+                                            hidden=hidden, revealed=revealed, today=today)}
         return {"error": f"no tool named {name!r}"}
-    except (KeyError, TypeError, ValueError, OSError) as error:
+    except (KeyError, TypeError, ValueError, OSError) as error:  # OSError covers a site that can't be reached
         return {"error": str(error).strip("'\"")}
