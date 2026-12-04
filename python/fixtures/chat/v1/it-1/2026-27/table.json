@@ -1,0 +1,7 @@
+{"competition": "it-1", "season": "2026-27", "table": [
+ {"position": 1, "team": "lazio", "played": 3, "won": 3, "drawn": 0, "lost": 0, "gf": 7, "ga": 1, "gd": 6, "points": 9, "adjustment": 0},
+ {"position": 2, "team": "juventus", "played": 3, "won": 2, "drawn": 0, "lost": 1, "gf": 5, "ga": 3, "gd": 2, "points": 6, "adjustment": 0},
+ {"position": 3, "team": "inter", "played": 2, "won": 1, "drawn": 0, "lost": 1, "gf": 3, "ga": 3, "gd": 0, "points": 3, "adjustment": 0},
+ {"position": 4, "team": "roma", "played": 2, "won": 0, "drawn": 1, "lost": 1, "gf": 1, "ga": 3, "gd": -2, "points": 1, "adjustment": 0},
+ {"position": 5, "team": "como", "played": 2, "won": 0, "drawn": 1, "lost": 1, "gf": 2, "ga": 4, "gd": -2, "points": 1, "adjustment": 0}
+]}
