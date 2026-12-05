@@ -144,3 +144,51 @@ describe("an earlier season (the one-time load back to 2021-22)", () => {
     expect(game.shots).toEqual([]);
   });
 });
+
+describe("a run that ESPN refuses stops (the overnight load is ~23,000 requests)", () => {
+  // Until 2026-12-05 a failed game was reported and the run went on, so a block would have meant thousands of failing requests.
+  // the lists answer; each game's summary is refused unless `answer(n)` for the n-th summary asked
+  const refusing = (asked: string[], answer: (n: number) => boolean) => async (url: string) => {
+    asked.push(url);
+    if (url.includes("/summary") && !answer(asked.filter((u) => u.includes("/summary")).length)) return { ok: false, status: 403, json: async () => ({}) } as never;
+    return feed([])(url);
+  };
+  const load = (asked: string[], answer: (n: number) => boolean) => fetchMatches({ out: fresh(), season: "2024-25", now: new Date("2026-12-05T12:00:00Z"),
+    ids: ["it-1", "en-1", "es-1"], light: true, history: { from: "2025-01-01", until: "2025-03-31", max: 1000 }, fetchFn: refusing(asked, answer),
+    wait: async () => {} } as never) as never as Promise<{ stopped?: string; kept: string[] }>;
+
+  it("after 10 refusals in a row it asks nothing more and says why", async () => {
+    const asked: string[] = [];
+    const report = await load(asked, () => false);
+    expect(asked.filter((u) => u.includes("/summary"))).toHaveLength(10);
+    expect(asked.at(-1)).toContain("/summary");  // nothing at all after the tenth: no more lists either
+    expect(report.stopped).toMatch(/10 requests in a row failed.*HTTP 403/);
+  });
+
+  it("a success in between starts the count again", async () => {
+    const asked: string[] = [];
+    const report = await load(asked, (n) => n % 9 === 0);  // eight failures, then one answer
+    expect(report.stopped).toBeUndefined();
+    expect(asked.length).toBeGreaterThan(100);
+  });
+});
+
+describe("Israeli clubs (the European cups have no country list for past seasons)", () => {
+  it("a game of an Israeli club is never saved, by the same words golboard's goals index uses", async () => {
+    for (const club of ["Maccabi Tel-Aviv", "Hapoel Beer Sheva", "Beitar Jerusalem", "Bnei Sakhnin", "Ironi Kiryat Shmona", "FC Ashdod", "Sektzia Ness Ziona"]) {
+      const out = fresh();
+      const asked: string[] = [];
+      const israeli = async (url: string) => {
+        asked.push(url);
+        if (url.includes("/summary")) {
+          const id = url.match(/event=(\d+)/)![1];
+          return ok({ ...summary, header: { ...named(club, "Juventus"), id } }) as never;
+        }
+        return feed([])(url);
+      };
+      const report = await fetchMatches({ out, season: "2026-27", now: new Date("2026-11-22T23:00:00Z"), days: 1, ids: ["europa-league"],
+        fetchFn: israeli, wait: async () => {} } as never) as never as { saved: string[] };
+      expect(report.saved, club).toEqual([]);
+    }
+  });
+});

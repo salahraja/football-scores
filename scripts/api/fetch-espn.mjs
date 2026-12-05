@@ -29,8 +29,10 @@ const AGENT = "Mozilla/5.0 (site-check)";
 const SETTLE = 6 * 3_600_000;
 const DAY = 86_400_000;
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-// a game of Israel's team is never saved (tournaments.json `hide`; Salah: Israel is left out of golboard)
-const HIDDEN = /\bisrael\b/i;
+// a game of Israel's team or of an Israeli club is never saved (tournaments.json `hide`; Salah: Israel is left out of golboard). The
+// European cups list Israeli clubs, and past seasons have no country list, so clubs are known by these words in the team's name, the
+// same as the goals index's HIDDEN_TEAM (scripts/api/goals.mjs, #115); one shared constant once both are merged.
+export const HIDDEN = /(israel|maccabi|hapoel|beitar|bnei|ironi|ashdod|kiryat|sektzia)/i;
 
 /** The competitions saved for the goals index only, not shown on the site (data/api/espn-only.json): Saudi Pro League, Coppa Italia,
  *  AFC Champions League, the internationals. Each takes the run's season. */
@@ -44,8 +46,22 @@ async function get(url, fetchFn, wait) {
 }
 
 export async function fetchMatches({ out, season = "2026-27", now = new Date(), days = 3, ids = [...leagues(), ...tournaments(), ...espnOnly()].map((l) => l.id),
-  max = 40, backfill = 30, history = null, catchUp = 30, light = false, fetchFn = fetch, wait = () => new Promise((r) => setTimeout(r, 700)) } = {}) {
+  max = 40, backfill = 30, history = null, catchUp = 30, light = false, stopAfter = 10, fetchFn = fetch, wait = () => new Promise((r) => setTimeout(r, 700)) } = {}) {
   const report = { saved: [], kept: [], later: 0, backfilled: [] };
+  // `stopAfter` failed requests in a row stop the whole run: a refusal from ESPN must not become thousands of failing requests (the
+  // one-time load back to 2021-22 is ~23,000). report.stopped says why; a success starts the count again.
+  let streak = 0;
+  const ask = async (url) => {
+    if (report.stopped) throw Object.assign(new Error("stopped"), { reason: "stopped" });
+    try {
+      const body = await get(url, fetchFn, wait);
+      streak = 0;
+      return body;
+    } catch (e) {
+      if (++streak >= stopAfter) report.stopped = `${stopAfter} requests in a row failed, the last with ${e?.reason ?? e?.name ?? "an error"}; stopped there`;
+      throw e;
+    }
+  };
   const dayOf = (t) => new Date(t).toISOString().slice(0, 10);
   const shift = (day, n) => dayOf(Date.parse(`${day}T00:00:00Z`) + n * DAY);
   const settled = (ev) => Date.parse(ev.date) + SETTLE <= now.getTime();
@@ -53,7 +69,7 @@ export async function fetchMatches({ out, season = "2026-27", now = new Date(), 
   const save = async (league, ev, into) => {
     const target = join(out, league.season, league.id, `${ev.id}.json`);
     try {
-      const summary = await get(`${SITE}/${league.espn}/summary?event=${ev.id}`, fetchFn, wait);
+      const summary = await ask(`${SITE}/${league.espn}/summary?event=${ev.id}`);
       const comp = summary.header?.competitions?.[0];
       if ((comp?.competitors ?? []).some((c) => HIDDEN.test(c.team?.displayName ?? ""))) return true;  // done, not kept
       // a game from the core API's list comes without its status: one never played (postponed, cancelled) is done, not kept
@@ -61,9 +77,9 @@ export async function fetchMatches({ out, season = "2026-27", now = new Date(), 
       const pages = [];
       if (!light) {  // light: the goals, cards and lineups are all in the summary; the plays only add shots and touches
         const base = `${CORE}/${league.espn}/events/${ev.id}/competitions/${ev.id}/plays?limit=1000`;
-        const first = await get(`${base}&page=1`, fetchFn, wait);
+        const first = await ask(`${base}&page=1`);
         pages.push(first);
-        for (let p = 2; p <= (first.pageCount ?? 1); p++) pages.push(await get(`${base}&page=${p}`, fetchFn, wait));
+        for (let p = 2; p <= (first.pageCount ?? 1); p++) pages.push(await ask(`${base}&page=${p}`));
       }
       const match = reduceMatch(summary, pages);
       mkdirSync(dirname(target), { recursive: true });
@@ -85,6 +101,7 @@ export async function fetchMatches({ out, season = "2026-27", now = new Date(), 
   if (history) await walkBack(comps);
   // games saved before the stats were kept: one summary each, at most `backfill` a run
   for (const league of comps) {
+    if (report.stopped) break;
     const dir = join(out, league.season, league.id);
     if (!existsSync(dir)) continue;
     for (const file of readdirSync(dir).filter((f) => f.endsWith(".json")).sort()) {
@@ -94,7 +111,7 @@ export async function fetchMatches({ out, season = "2026-27", now = new Date(), 
       try { game = JSON.parse(readFileSync(path, "utf8")); } catch { continue; }
       if ("stats" in game) continue;
       try {
-        const summary = await get(`${SITE}/${league.espn}/summary?event=${file.slice(0, -5)}`, fetchFn, wait);
+        const summary = await ask(`${SITE}/${league.espn}/summary?event=${file.slice(0, -5)}`);
         writeFileSync(`${path}.tmp`, JSON.stringify({ ...game, stats: teamStats(summary) }));
         renameSync(`${path}.tmp`, path);
         report.backfilled.push(`${league.id}/${file.slice(0, -5)}`);
@@ -114,16 +131,17 @@ export async function fetchMatches({ out, season = "2026-27", now = new Date(), 
     try { through = JSON.parse(readFileSync(file, "utf8")); } catch { /* first run */ }
     const today = dayOf(now.getTime());
     for (const league of list) {
+      if (report.stopped) break;
       const key = `${league.season}/${league.id}`;
       let start = through[key] ? shift(through[key], 1) : shift(today, -(days - 1));
       if (start > shift(today, -(days - 1))) start = shift(today, -(days - 1));
       if (start < shift(today, -(catchUp - 1))) start = shift(today, -(catchUp - 1));
       let cursor = through[key] && through[key] >= shift(start, -1) ? through[key] : shift(start, -1);
       let running = true;
-      for (let day = start; day <= today; day = shift(day, 1)) {
+      for (let day = start; day <= today && !report.stopped; day = shift(day, 1)) {
         let events;
         try {
-          events = (await get(`${SITE}/${league.espn}/scoreboard?dates=${day.replace(/-/g, "")}`, fetchFn, wait)).events ?? [];
+          events = (await ask(`${SITE}/${league.espn}/scoreboard?dates=${day.replace(/-/g, "")}`)).events ?? [];
         } catch (e) {
           report.kept.push(`${league.id} ${day} (${e?.reason ?? e?.name ?? "error"})`);
           running = false;
@@ -158,15 +176,16 @@ export async function fetchMatches({ out, season = "2026-27", now = new Date(), 
     report.history = { saved: [], done: [], later: 0 };
     const end = history.until ?? shift(dayOf(now.getTime()), -days);
     for (const league of list) {
+      if (report.stopped) break;
       const key = `${league.season}/${league.id}`;
       if (done[key] && done[key] <= history.from) { report.history.done.push(league.id); continue; }
       if (end < history.from) continue;
       let ids = [];
       try {
         const base = `${CORE}/${league.espn}/events?dates=${history.from.replace(/-/g, "")}-${end.replace(/-/g, "")}&limit=1000`;
-        const first = await get(base, fetchFn, wait);
+        const first = await ask(base);
         const pages = [first];
-        for (let p = 2; p <= (first.pageCount ?? 1); p++) pages.push(await get(`${base}&page=${p}`, fetchFn, wait));
+        for (let p = 2; p <= (first.pageCount ?? 1); p++) pages.push(await ask(`${base}&page=${p}`));
         ids = pages.flatMap((page) => page.items ?? []).map((item) => item.$ref?.match(/\/events\/(\d+)/)?.[1]).filter(Boolean);
       } catch (e) {
         report.kept.push(`${league.id} older games (${e?.reason ?? e?.name ?? "error"})`);
@@ -174,6 +193,7 @@ export async function fetchMatches({ out, season = "2026-27", now = new Date(), 
       }
       let whole = true;
       for (const id of ids) {
+        if (report.stopped) { whole = false; break; }
         if (existsSync(join(out, league.season, league.id, `${id}.json`))) continue;
         if (report.history.saved.length >= history.max) { report.history.later += 1; whole = false; continue; }
         if (!(await save(league, { id }, report.history.saved))) whole = false;
@@ -202,4 +222,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     light: process.argv.includes("--light"),
     history: day.test(from) ? { from, max: Number(arg("history-max", "100")), ...(day.test(until) ? { until } : {}) } : null });
   console.log(`espn: saved ${report.saved.length}${report.backfilled.length ? `, stats added to ${report.backfilled.length}` : ""}${report.later ? `, ${report.later} left for the next run` : ""}${report.history ? `; history: saved ${report.history.saved.length}${report.history.later ? `, ${report.history.later} left` : ""}, done ${report.history.done.length ? report.history.done.join(" ") : "none yet"}` : ""}${report.kept.length ? `; skipped ${report.kept.join(", ")}` : ""}`);
+  // the one-time load (--until) exits 3 when stopped, so its loop over seasons stops too; a build never fails for ESPN (api:fetch is a && chain)
+  if (report.stopped) { console.error(`espn: ${report.stopped}`); if (day.test(until)) process.exitCode = 3; }
 }
