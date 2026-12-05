@@ -4,16 +4,16 @@
 // and for each tournament with a saved <wikipedia>/<season>/<id>.json, <out>/api/v1/tournaments.json and <out>/api/v1/<id>/<season>/{matches,groups,teams}.json.
 // Every season is checked before anything is written; one failure and nothing is written, so the last good API stays up.
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { SITE, hiddenCountries, leagues, tournaments, loadAdjustments, loadCorrections, loadPostponed, loadZones, zoneNames } from "./config.mjs";
+import { SITE, hiddenCountries, leagues, nationNames, tournaments, loadAdjustments, loadCorrections, loadPostponed, loadZones, zoneNames } from "./config.mjs";
 import { kickoff } from "./time.mjs";
 import { applyCorrections, parseSeason } from "./openfootball.mjs";
 import { computeTable } from "./table.mjs";
 import { teamId } from "./teams.mjs";
 import { teamCalendars } from "./calendar.mjs";
-import { goalsIndex } from "./goals.mjs";
+import { goalsFromSaved, goalsIndex } from "./goals.mjs";
 import { seasonByPlayer } from "./players.mjs";
 import { applyResults, parseNames, parseResults } from "./wikipedia.mjs";
 import { parseLeaders } from "./leaders.mjs";
@@ -51,6 +51,14 @@ export function leadersFile(stats, teams) {
   const ids = (list) => list && { asOf: list.asOf,
     rows: list.rows.map((r) => ({ rank: r.rank, player: r.player, club: r.club, team: teams[teamId(r.club)] ? teamId(r.club) : null, value: r.value })) };
   return { source: { ...WIKIPEDIA, url: `https://en.wikipedia.org/?oldid=${stats.revid}` }, goals: ids(lists.goals), cleanSheets: ids(lists.cleanSheets) };
+}
+
+/** Team names never to index from the competitions fetched from ESPN alone (data/api/espn-only.json `hideTeams`, when that file exists):
+ *  clubs of a hidden country, which tournaments.json's country codes cannot name because ESPN's games carry no country. */
+function espnOnlyHidden() {
+  const path = join(ROOT, "data/api/espn-only.json");
+  if (!existsSync(path)) return [];
+  try { return JSON.parse(readFileSync(path, "utf8")).hideTeams ?? []; } catch { return []; }
 }
 
 /** The games fetch-espn.mjs saved for one league season, in file-name order; [] when there are none. */
@@ -155,6 +163,7 @@ export function build({ input = "data/openfootball", wikipedia = join(ROOT, "dat
   const problems = [];
   const current = new Map();  // league id -> its latest season's matches and team names, for today.json
   const goalsBySeason = new Map();  // season -> every competition's goals, for api/v1/goals/<season>.json (goals.mjs)
+  const ours = new Set();  // "<season>/<competition>" we have matches of our own for; ESPN's games for the rest are indexed as saved
   const names = zoneNames();
   let usedWikipedia = false;
   for (const league of leagues()) {
@@ -162,6 +171,7 @@ export function build({ input = "data/openfootball", wikipedia = join(ROOT, "dat
     for (const season of seasons) {
       const path = join(input, season, `${league.openfootball}.json`);
       if (!existsSync(path)) continue;
+      ours.add(`${season}/${league.id}`);
       const parsed = parseSeason(JSON.parse(readFileSync(path, "utf8")), league.id);
       parsed.matches = applyCorrections(parsed.matches, loadCorrections(season, league.id));
       // Wikipedia's grid scores the games openfootball has not got to yet; it never overwrites a score openfootball has (wikipedia.mjs).
@@ -228,6 +238,7 @@ export function build({ input = "data/openfootball", wikipedia = join(ROOT, "dat
   const hide = hiddenCountries();
   meta.tournaments = {};
   for (const t of tournaments()) {
+    ours.add(`${t.season}/${t.id}`);
     const path = join(wikipedia, t.season, `${t.id}.json`);
     if (!existsSync(path)) continue;
     const saved = JSON.parse(readFileSync(path, "utf8"));
@@ -274,6 +285,20 @@ export function build({ input = "data/openfootball", wikipedia = join(ROOT, "dat
   files.set("api/v1/tournaments.json", { tournaments: served });
   if (usedWikipedia) meta.sources.push(WIKIPEDIA);
   if (problems.length) throw new Error(`validation failed, nothing written:\n${problems.slice(0, 20).join("\n")}`);
+  // Goals of the games we have no matches of our own for (Session C's finding, 2026-12-05: gameFiles keeps a game only when it pairs with
+  // one of ours, so the Saudi league, the Coppa Italia, internationals and the seasons before 2025-26 would never be indexed): every other
+  // <season>/<competition> folder fetch-espn.mjs saved is indexed as it is. Only goals.json is written for these: the site shows none of them.
+  const hiddenTeams = new Set([...[...hide].map((code) => nationNames()[code]).filter(Boolean), ...espnOnlyHidden()].map(teamId));
+  for (const season of existsSync(espn) ? readdirSync(espn).sort() : []) {
+    if (!statSync(join(espn, season)).isDirectory()) continue;
+    for (const comp of readdirSync(join(espn, season)).sort()) {
+      if (ours.has(`${season}/${comp}`) || !statSync(join(espn, season, comp)).isDirectory()) continue;
+      const index = goalsFromSaved(savedGames(join(espn, season, comp)), hiddenTeams);
+      if (!index.games) continue;
+      files.set(`api/v1/${comp}/${season}/goals.json`, { competition: comp, season, games: index.games, goals: index.goals, short: index.short });
+      goalsBySeason.set(season, [...(goalsBySeason.get(season) ?? []), ...index.goals.map((g) => ({ competition: comp, ...g }))]);
+    }
+  }
   // one file per season with every competition's goals, newest first: a phone keeps a few of these and answers with no network
   for (const [season, goals] of goalsBySeason) {
     files.set(`api/v1/goals/${season}.json`, { season, goals: goals.sort((x, y) => y.date.localeCompare(x.date) || y.game.localeCompare(x.game)) });

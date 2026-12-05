@@ -6,7 +6,7 @@ import Ajv from "ajv/dist/2020";
 import { afterAll, describe, expect, it } from "vitest";
 import { build } from "../scripts/api/build.mjs";
 import { reduceMatch } from "../scripts/api/espn.mjs";
-import { goalsIndex } from "../scripts/api/goals.mjs";
+import { goalsFromSaved, goalsIndex } from "../scripts/api/goals.mjs";
 
 // The goal (Salah, 2026-12-05): the app answers "when's the last time Ronaldo scored?" from data, with no network. The game files hold
 // every goal, but one file per game: a question would open a thousand files. goals.json is every goal of a season in one small file,
@@ -74,6 +74,42 @@ describe("the goals of a season", () => {
   });
 });
 
+// Session C, 2026-12-05: the build keeps an ESPN game only when it pairs with one of OUR matches. The Saudi league, the Coppa Italia,
+// internationals and the seasons before 2025-26 have no matches of ours, so their goals come straight from the games fetch-espn.mjs saved.
+describe("the goals of games we have no matches for", () => {
+  const saved = (over: object = {}) => ({ espn: "700", kickoff: "2026-12-04T17:00Z", home: { name: "Al Nassr", score: 2, formation: "4-2-3-1" },
+    away: { name: "Al Qadsiah", score: 1, formation: "4-4-2" }, players: [P("9", "home", "Cristiano Ronaldo"), P("10", "home", "Sadio Mané"), P("4", "away", "Nacho")],
+    events: [{ minute: "30'", kind: "goal", side: "away", player: "4", other: null }, { minute: "61'", kind: "goal", side: "home", player: "9", other: "10" },
+      { minute: "75'", kind: "own-goal", side: "home", player: "4", other: null }], ...over });
+
+  it("come from the saved game itself: the date from its kick-off, the teams by our ids, the score ESPN gave", () => {
+    const { goals, short, games } = goalsFromSaved([saved()]);
+    expect(games).toBe(1);
+    expect(short).toEqual([]);
+    expect(goals[1]).toEqual({ date: "2026-12-04", game: "2026-12-04-al-nassr-al-qadsiah", minute: "61'", kind: "goal", team: "al-nassr", against: "al-qadsiah",
+      player: "9", name: "Cristiano Ronaldo", assist: "10", assistName: "Sadio Mané" });
+    expect(goals.map((g) => g.minute)).toEqual(["75'", "61'", "30'"]);
+  });
+
+  it("leave out a hidden team's game without a word", () => {
+    expect(goalsFromSaved([saved()], new Set(["al-qadsiah"]))).toEqual({ goals: [], short: [], games: 0 });
+  });
+
+  it("leave out a game with no final score yet", () => {
+    expect(goalsFromSaved([saved({ home: { name: "Al Nassr", score: null }, away: { name: "Al Qadsiah", score: null } })]).games).toBe(0);
+  });
+
+  it("drop a shootout and name a game that is short, as for our own matches", () => {
+    const shootout = saved({ events: [...saved().events, { minute: "120'", kind: "penalty", side: "home", player: "9", other: null }] });
+    expect(goalsFromSaved([shootout]).goals).toHaveLength(3);
+    expect(goalsFromSaved([saved({ events: [] })]).short).toEqual(["2026-12-04-al-nassr-al-qadsiah"]);
+  });
+
+  it("count a game saved twice once", () => {
+    expect(goalsFromSaved([saved(), saved()]).goals).toHaveLength(3);
+  });
+});
+
 const made: string[] = [];
 const tmp = () => { const d = mkdtempSync(join(tmpdir(), "golboard-goals-")); made.push(d); return d; };
 afterAll(() => { for (const d of made) rmSync(d, { recursive: true, force: true }); });
@@ -98,6 +134,35 @@ describe("goals.json in the build", () => {
     expect(all.season).toBe("2025-26");
     expect(all.goals.length).toBe(league.goals.length);
     expect(all.goals.every((g: { competition: string }) => g.competition === "it-1")).toBe(true);
+  });
+
+  it("is written for a competition and season the site has no matches for, from the saved games alone", () => {
+    const espn2 = tmp(), out2 = tmp();
+    mkdirSync(join(espn2, "2023-24", "ksa-1"), { recursive: true });
+    writeFileSync(join(espn2, "2023-24", "ksa-1", "700.json"), JSON.stringify({ espn: "700", kickoff: "2023-12-01T17:00Z",
+      home: { name: "Al Nassr", score: 1, formation: null }, away: { name: "Al Hilal", score: 0, formation: null },
+      players: [{ id: "9", name: "Cristiano Ronaldo", side: "home", number: 7, position: "F", starter: true }],
+      events: [{ minute: "61'", kind: "goal", side: "home", player: "9", other: null }], shots: [], positions: false, touches: {} }));
+    build({ input: "tests/fixtures/openfootball", wikipedia: tmp(), espn: espn2, out: out2, seasons: ["2025-26"], now: "2026-05-25T09:00:00Z" });
+    const ksa = JSON.parse(readFileSync(join(out2, "api/v1/ksa-1/2023-24/goals.json"), "utf8"));
+    expect(ksa).toMatchObject({ competition: "ksa-1", season: "2023-24", games: 1, short: [] });
+    expect(ksa.goals[0]).toMatchObject({ date: "2023-12-01", name: "Cristiano Ronaldo", team: "al-nassr", against: "al-hilal" });
+    const all = JSON.parse(readFileSync(join(out2, "api/v1/goals/2023-24.json"), "utf8"));
+    expect(all.goals[0]).toMatchObject({ competition: "ksa-1", name: "Cristiano Ronaldo" });
+  });
+
+  it("leaves a hidden country's national team out of those too (tournaments.json hide)", () => {
+    const espn3 = tmp(), out3 = tmp();
+    mkdirSync(join(espn3, "2025-26", "friendlies"), { recursive: true });
+    const game = (id: string, home: string, away: string) => writeFileSync(join(espn3, "2025-26", "friendlies", `${id}.json`), JSON.stringify({ espn: id,
+      kickoff: "2025-10-10T18:00Z", home: { name: home, score: 1, formation: null }, away: { name: away, score: 0, formation: null },
+      players: [{ id: "1", name: "A Player", side: "home", number: 9, position: "F", starter: true }],
+      events: [{ minute: "5'", kind: "goal", side: "home", player: "1", other: null }], shots: [], positions: false, touches: {} }));
+    game("1", "Israel", "Norway"); game("2", "Portugal", "Israel"); game("3", "Portugal", "Norway");
+    build({ input: "tests/fixtures/openfootball", wikipedia: tmp(), espn: espn3, out: out3, seasons: ["2025-26"], now: "2026-05-25T09:00:00Z" });
+    const index = JSON.parse(readFileSync(join(out3, "api/v1/friendlies/2025-26/goals.json"), "utf8"));
+    expect(index.games).toBe(1);
+    expect(index.goals.map((g: { game: string }) => g.game)).toEqual(["2025-10-10-portugal-norway"]);
   });
 
   it("matches its shape in the schema", () => {
