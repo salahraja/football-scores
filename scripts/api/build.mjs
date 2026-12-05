@@ -295,7 +295,7 @@ export function build({ input = "data/openfootball", wikipedia = join(ROOT, "dat
       if (ours.has(`${season}/${comp}`) || !statSync(join(espn, season, comp)).isDirectory()) continue;
       const index = goalsFromSaved(savedGames(join(espn, season, comp)), hiddenTeams);
       if (!index.games) continue;
-      files.set(`api/v1/${comp}/${season}/goals.json`, { competition: comp, season, games: index.games, goals: index.goals, short: index.short });
+      files.set(`api/v1/${comp}/${season}/goals.json`, { competition: comp, season, games: index.games, goals: index.goals, short: index.short, over: index.over });
       goalsBySeason.set(season, [...(goalsBySeason.get(season) ?? []), ...index.goals.map((g) => ({ competition: comp, ...g }))]);
     }
   }

@@ -67,6 +67,24 @@ describe("the goals of a season", () => {
     expect(out.short).toEqual(["2026-08-24-juventus-parma"]);
   });
 
+  // Session C, 2026-12-05, on all of 2025-26: ESPN lists every goal of some games twice (Wrexham-Norwich), and keeps a disallowed goal
+  // in a few others, so their goals add up to more than the score.
+  it("counts a goal ESPN lists twice once: same minute, same player, same side, same kind", () => {
+    const twice = { ...g1, events: [g1.events[0], g1.events[0], g1.events[3], g1.events[3]] };
+    const out = goalsIndex(new Map([["2026-08-24-juventus-parma", twice]]), matches);
+    expect(out.goals.map((g) => g.minute)).toEqual(["88'", "23'"]);
+    expect(out.short).toEqual([]);
+    expect(out.over).toEqual([]);
+  });
+
+  it("names a game whose goals still add up to more than the score, and keeps them all (which one was disallowed is unknown)", () => {
+    const extra = { ...g1, events: [...g1.events, { minute: "90'", kind: "goal", side: "home", player: "1", other: null }] };
+    const out = goalsIndex(new Map([["2026-08-24-juventus-parma", extra]]), matches);
+    expect(out.goals).toHaveLength(3);
+    expect(out.over).toEqual(["2026-08-24-juventus-parma"]);
+    expect(out.short).toEqual([]);
+  });
+
   it("keeps a goal whose scorer the feed did not name, with a null name, and never invents one", () => {
     const anon = { ...g1, events: [{ minute: "5'", kind: "goal", side: "home", player: null, other: null }, g1.events[3]] };
     const out = goalsIndex(new Map([["2026-08-24-juventus-parma", anon]]), matches);
@@ -92,7 +110,7 @@ describe("the goals of games we have no matches for", () => {
   });
 
   it("leave out a hidden team's game without a word", () => {
-    expect(goalsFromSaved([saved()], new Set(["al-qadsiah"]))).toEqual({ goals: [], short: [], games: 0 });
+    expect(goalsFromSaved([saved()], new Set(["al-qadsiah"]))).toEqual({ goals: [], short: [], over: [], games: 0 });
   });
 
   // ESPN's games carry no country, so a club of a hidden country can only be known by its name. Salah: no Israeli club, no game of theirs.
