@@ -7,7 +7,7 @@ import { fetchMatches } from "../scripts/api/fetch-espn.mjs";
 
 // The season's older games (Salah, 2026-11-28: "Do both", fetch history and goal alerts): each build fetched only the last three days,
 // so games before about 25 November had no game page. Each build now also walks back through the season a few days at a time, gently
-// (one request at a time, the same pause), the leagues only, remembering how far it got in history.json beside the games, until the
+// (one request at a time, the same pause), every competition (the leagues only until 2026-12-05), remembering how far it got in history.json beside the games, until the
 // season's first day; after that it asks nothing more.
 const { summary, plays } = JSON.parse(readFileSync("tests/fixtures/espn/invented-match.json", "utf8"));
 const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
@@ -71,12 +71,8 @@ describe("the season's older games", () => {
     expect(cursor(out)).toEqual({ "2026-27/it-1": "2026-11-20" });
   });
 
-  it("are for the leagues only: the cups and internationals keep to the recent days", async () => {
-    const out = mkdtempSync(join(tmpdir(), "golboard-history-")); dirs.push(out);
-    const asked: string[] = [];
-    await run(out, asked, { from: "2026-11-10", days: 5, max: 100 }, ["champions-league"]);
-    expect(scoreboards(asked)).toEqual(["20261122"]);
-  });
+  // Until 2026-12-05 the cups kept to the recent days, and 202 of 247 finished European games had no file; they walk back too now
+  // (tests/api-espn-coverage.test.ts).
 
   it("are not walked at all unless asked", async () => {
     const out = mkdtempSync(join(tmpdir(), "golboard-history-")); dirs.push(out);
