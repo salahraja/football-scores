@@ -13,6 +13,7 @@ import { applyCorrections, parseSeason } from "./openfootball.mjs";
 import { computeTable } from "./table.mjs";
 import { teamId } from "./teams.mjs";
 import { teamCalendars } from "./calendar.mjs";
+import { goalsIndex } from "./goals.mjs";
 import { seasonByPlayer } from "./players.mjs";
 import { applyResults, parseNames, parseResults } from "./wikipedia.mjs";
 import { parseLeaders } from "./leaders.mjs";
@@ -153,6 +154,7 @@ export function build({ input = "data/openfootball", wikipedia = join(ROOT, "dat
   const competitions = [];
   const problems = [];
   const current = new Map();  // league id -> its latest season's matches and team names, for today.json
+  const goalsBySeason = new Map();  // season -> every competition's goals, for api/v1/goals/<season>.json (goals.mjs)
   const names = zoneNames();
   let usedWikipedia = false;
   for (const league of leagues()) {
@@ -204,6 +206,12 @@ export function build({ input = "data/openfootball", wikipedia = join(ROOT, "dat
       // each player's season from the same games (players.mjs; the goal, 2026-11-28): the player pages and the assist and xG leaders
       if (games?.files.size) files.set(`${base}/player-season.json`, { competition: league.id, season, games: games.files.size,
         players: seasonByPlayer(games.files, parsed.matches, parsed.teams) });
+      // every goal of the season in one file, newest first (goals.mjs; the goal, 2026-12-05): the app's "when did X last score?"
+      if (games?.files.size) {
+        const index = goalsIndex(games.files, parsed.matches);
+        files.set(`${base}/goals.json`, { competition: league.id, season, games: games.files.size, ...index });
+        goalsBySeason.set(season, [...(goalsBySeason.get(season) ?? []), ...index.goals.map((g) => ({ competition: league.id, ...g }))]);
+      }
       // How far the source has got: the app says "results up to <date>" rather than pretending a stale table is live.
       meta.leagues[league.id] ??= {};
       meta.leagues[league.id][season] = { finished: finished.length, scheduled: parsed.matches.length - finished.length,
@@ -248,6 +256,11 @@ export function build({ input = "data/openfootball", wikipedia = join(ROOT, "dat
     const detail = gameFiles(join(espn, t.season, t.id), matches, teams, [], hidden);
     for (const [name, body] of detail?.files ?? []) files.set(`${base}/games/${name}.json`, { competition: t.id, season: t.season, ...body });
     if (detail?.files.size) files.set(`${base}/games.json`, { competition: t.id, season: t.season, games: [...detail.files.keys()].sort() });
+    if (detail?.files.size) {
+      const index = goalsIndex(detail.files, matches);
+      files.set(`${base}/goals.json`, { competition: t.id, season: t.season, games: detail.files.size, ...index });
+      goalsBySeason.set(t.season, [...(goalsBySeason.get(t.season) ?? []), ...index.goals.map((g) => ({ competition: t.id, ...g }))]);
+    }
     current.set(t.id, { matches, teams });  // today.json carries the cups' and internationals' games too, under the tournament's id
     const finished = matches.filter((m) => m.status === "finished");
     meta.tournaments[t.id] = { [t.season]: { finished: finished.length, scheduled: matches.length - finished.length,
@@ -261,6 +274,10 @@ export function build({ input = "data/openfootball", wikipedia = join(ROOT, "dat
   files.set("api/v1/tournaments.json", { tournaments: served });
   if (usedWikipedia) meta.sources.push(WIKIPEDIA);
   if (problems.length) throw new Error(`validation failed, nothing written:\n${problems.slice(0, 20).join("\n")}`);
+  // one file per season with every competition's goals, newest first: a phone keeps a few of these and answers with no network
+  for (const [season, goals] of goalsBySeason) {
+    files.set(`api/v1/goals/${season}.json`, { season, goals: goals.sort((x, y) => y.date.localeCompare(x.date) || y.game.localeCompare(x.game)) });
+  }
   files.set("api/v1/competitions.json", { competitions });
   // today.json: every league's and tournament's games from yesterday to three days ahead, with names, so a widget reads one small file
   const day0 = Date.parse(`${now.slice(0, 10)}T00:00:00Z`);
