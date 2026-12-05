@@ -4,6 +4,10 @@
 
 import { teamId } from "./teams.mjs";
 
+/** A team name golboard never carries (Salah: no Israel team and no Israeli club, no game of theirs, on any competition). ESPN's games
+ *  have no country, so its clubs can only be known by name: the words their names are built from. Tested on team names only. */
+export const HIDDEN_TEAM = /\b(israel|maccabi|hapoel|beitar|bnei|ironi|ashdod|kiryat|sektzia)\b/i;
+
 const SCORING = new Set(["goal", "penalty", "own-goal"]);
 const clock = (m) => { const [base, extra] = String(m ?? "").replace(/'/g, "").split("+"); return (Number(base) || 0) + (Number(extra) || 0); };
 const newestFirst = (a, b) => b.date.localeCompare(a.date) || b.game.localeCompare(a.game) || clock(b.minute) - clock(a.minute);
@@ -51,6 +55,7 @@ export function goalsFromSaved(saved, hidden = new Set()) {
   for (const g of saved) {
     const score = [g.home?.score, g.away?.score];
     if (!score.every(Number.isInteger) || !g.kickoff) continue;
+    if (HIDDEN_TEAM.test(g.home.name ?? "") || HIDDEN_TEAM.test(g.away.name ?? "")) continue;
     const home = teamId(g.home.name), away = teamId(g.away.name);
     if (hidden.has(home) || hidden.has(away)) continue;
     const date = g.kickoff.slice(0, 10), game = `${date}-${home}-${away}`;

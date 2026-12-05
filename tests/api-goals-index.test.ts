@@ -6,7 +6,7 @@ import Ajv from "ajv/dist/2020";
 import { afterAll, describe, expect, it } from "vitest";
 import { build } from "../scripts/api/build.mjs";
 import { reduceMatch } from "../scripts/api/espn.mjs";
-import { goalsFromSaved, goalsIndex } from "../scripts/api/goals.mjs";
+import { HIDDEN_TEAM, goalsFromSaved, goalsIndex } from "../scripts/api/goals.mjs";
 
 // The goal (Salah, 2026-12-05): the app answers "when's the last time Ronaldo scored?" from data, with no network. The game files hold
 // every goal, but one file per game: a question would open a thousand files. goals.json is every goal of a season in one small file,
@@ -93,6 +93,19 @@ describe("the goals of games we have no matches for", () => {
 
   it("leave out a hidden team's game without a word", () => {
     expect(goalsFromSaved([saved()], new Set(["al-qadsiah"]))).toEqual({ goals: [], short: [], games: 0 });
+  });
+
+  // ESPN's games carry no country, so a club of a hidden country can only be known by its name. Salah: no Israeli club, no game of theirs.
+  it("leave out an Israeli club's game by its name, home or away, and keep a club that only sounds alike", () => {
+    const game = (home: string, away: string, id: string) => saved({ espn: id, home: { name: home, score: 2 }, away: { name: away, score: 1 } });
+    for (const club of ["Maccabi Tel Aviv", "Maccabi Haifa", "Hapoel Be'er Sheva", "Beitar Jerusalem", "Bnei Sakhnin", "Ironi Kiryat Shmona", "FC Ashdod", "Israel U21"]) {
+      expect(goalsFromSaved([game(club, "Ajax", "1")]).games, club).toBe(0);
+      expect(goalsFromSaved([game("Ajax", club, "2")]).games, club).toBe(0);
+    }
+    expect(goalsFromSaved([game("Ajax", "PSV Eindhoven", "3")]).games).toBe(1);
+    expect(HIDDEN_TEAM.test("Israel Reyes")).toBe(true);  // a team name is what is tested, never a player's
+    expect(goalsFromSaved([saved({ players: [P("9", "home", "Israel Reyes")], events: [{ minute: "5'", kind: "goal", side: "home", player: "9", other: null },
+      { minute: "9'", kind: "goal", side: "home", player: "9", other: null }, { minute: "30'", kind: "goal", side: "away", player: null, other: null }] })]).goals).toHaveLength(3);
   });
 
   it("leave out a game with no final score yet", () => {
