@@ -1,0 +1,60 @@
+# The stale-data alarm (scripts/api/freshness.mjs): every hour, read the PUBLISHED meta.json on Netlify and on Pages and fail red when
+# either is older than 8 hours on a game day or 26 hours on any other day. A red run opens one issue, "Live data is stale" (or adds the
+# new report to it, at most every 6 hours), and the first green run closes it. It needs no build to run and no secret: it only reads the two public sites.
+# Actions minutes: the repo is public, so standard runners are free; each run is a checkout of two files and one node call (~15 s).
+# GitHub skips many scheduled runs on this repo (Dec 2026: 1-3 of 12 a day), so /api/fresh (netlify/functions/fresh.mts) is the second
+# clock, for an outside monitor.
+name: Stale data alarm
+on:
+  schedule:
+    - cron: "37 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: stale-data
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/api/freshness.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Read the published data's age
+        id: fresh
+        run: |
+          set +e
+          node scripts/api/freshness.mjs > report.md
+          code=$?
+          cat report.md
+          echo "stale=$([ "$code" -ne 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Open or update the issue, or close it when fresh again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          STALE: ${{ steps.fresh.outputs.stale }}
+        run: |
+          title="Live data is stale"
+          open=$(gh issue list --state open --search "\"$title\" in:title" --json number,title --jq ".[] | select(.title == \"$title\") | .number" | head -1)
+          if [ "$STALE" = "true" ]; then
+            if [ -z "$open" ]; then
+              gh issue create --title "$title" --body-file report.md
+            else
+              # one comment every 6 hours at most while it stays stale, not one an hour
+              updated=$(gh issue view "$open" --json updatedAt --jq .updatedAt)
+              if [ $(( $(date -u +%s) - $(date -u -d "$updated" +%s) )) -ge 21600 ]; then gh issue comment "$open" --body-file report.md; fi
+            fi
+            echo "::error::the published data is stale (see report above)"
+            exit 1
+          elif [ -n "$open" ]; then
+            gh issue close "$open" --comment "Fresh again: $(head -2 report.md | tr '\n' ' ')"
+          fi
