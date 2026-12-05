@@ -1,5 +1,5 @@
 export function fetchMatches(opts?: { out?: string; season?: string; now?: Date; days?: number; ids?: string[]; max?: number; backfill?: number;
-  history?: { from: string; days: number; max: number; until?: string } | null; catchUp?: number; light?: boolean;
+  history?: { from: string; max: number; until?: string; days?: number } | null; catchUp?: number; light?: boolean;
   fetchFn?: (url: string, init?: unknown) => Promise<{ ok: boolean; status: number; json: () => Promise<any> }>; wait?: () => Promise<void> }):
   Promise<{ saved: string[]; kept: string[]; later: number; backfilled: string[]; history?: { saved: string[]; done: string[]; later: number } }>;
 export function espnOnly(): { id: string; espn: string; name: string }[];

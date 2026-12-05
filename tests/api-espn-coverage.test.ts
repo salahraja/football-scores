@@ -22,11 +22,23 @@ const named = (home: string, away: string) => ({
 // one finished game a day at 14:00 UTC, its id the day ("20261117"); `israel` lists days whose game is against Israel
 const feed = (asked: string[], israel: string[] = []) => async (url: string) => {
   asked.push(url);
+  const range = url.match(/\/events\?dates=(\d{8})-(\d{8})/);  // ESPN's core API: every game in a range, as links
+  if (range) {
+    const ids: string[] = [];
+    for (let t = Date.parse(`${range[1].slice(0, 4)}-${range[1].slice(4, 6)}-${range[1].slice(6)}T00:00:00Z`); ; t += 86_400_000) {
+      const d = new Date(t).toISOString().slice(0, 10).replace(/-/g, "");
+      if (d > range[2]) break;
+      ids.push(d);
+    }
+    return ok({ count: ids.length, pageCount: 1, items: ids.map((id) => ({ $ref: `http://sports.core.api.espn.com/v2/sports/soccer/leagues/x/events/${id}?lang=en` })) }) as never;
+  }
   const day = url.match(/dates=(\d{8})/)?.[1];
   if (url.includes("/scoreboard") && day) return ok({ events: [{ id: day, date: `${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6)}T14:00Z`, status: { type: { completed: true } } }] }) as never;
   if (url.includes("/summary")) {
     const id = url.match(/event=(\d+)/)![1];
-    return ok({ ...summary, header: { ...(israel.includes(id) ? named("Israel", "Norway") : summary.header), id } }) as never;
+    const header = israel.includes(id) ? named("Israel", "Norway") : summary.header;
+    const at = `${id.slice(0, 4)}-${id.slice(4, 6)}-${id.slice(6)}T14:00Z`;
+    return ok({ ...summary, header: { ...header, id, competitions: [{ ...header.competitions[0], date: at }] } }) as never;
   }
   if (url.includes("/plays")) return ok(plays[Number(url.match(/page=(\d)/)![1]) - 1]) as never;
   return { ok: false, status: 404, json: async () => ({}) } as never;
@@ -34,6 +46,7 @@ const feed = (asked: string[], israel: string[] = []) => async (url: string) => 
 const dirs: string[] = [];
 afterEach(() => { while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true }); });
 const fresh = () => { const out = mkdtempSync(join(tmpdir(), "golboard-coverage-")); dirs.push(out); return out; };
+const lists = (asked: string[]) => asked.filter((u) => /\/events\?dates=/.test(u)).map((u) => u.match(/leagues\/([^/]+)\/events\?dates=(\d{8}-\d{8})/)!.slice(1).join(" "));
 const scoreboards = (asked: string[]) => asked.filter((u) => u.includes("/scoreboard")).map((u) => u.match(/dates=(\d{8})/)![1]);
 const run = (out: string, asked: string[], now: string, extra: object = {}) =>
   fetchMatches({ out, season: "2026-27", now: new Date(now), days: 1, ids: ["it-1"], fetchFn: feed(asked), wait: async () => {}, ...extra } as never) as never as Promise<{ saved: string[]; history?: { saved: string[] } }>;
@@ -68,11 +81,11 @@ describe("a missed build no longer loses a match day", () => {
 });
 
 describe("the cups walk back too", () => {
-  it("a cup's older games are walked like a league's", async () => {
+  it("a cup's older games are fetched like a league's", async () => {
     const out = fresh();
     const asked: string[] = [];
     await run(out, asked, "2026-11-22T23:00:00Z", { ids: ["champions-league"], history: { from: "2026-11-19", days: 5, max: 100 } });
-    expect(scoreboards(asked)).toEqual(["20261122", "20261121", "20261120", "20261119"]);
+    expect(lists(asked)).toEqual(["uefa.champions 20261119-20261121"]);
     expect(existsSync(join(out, "2026-27", "champions-league", "20261119.json"))).toBe(true);
   });
 });
@@ -106,13 +119,15 @@ describe("the competitions fetched for the goals only (data/api/espn-only.json)"
 });
 
 describe("an earlier season (the one-time load back to 2021-22)", () => {
-  it("walks back from the season's last day under that season's name, every competition alike, and skips the recent days", async () => {
+  it("lists the season once per competition to its last day, saves it under that season's name, and skips the recent days", async () => {
     const out = fresh();
     const asked: string[] = [];
     const report = await fetchMatches({ out, season: "2024-25", now: new Date("2026-12-05T12:00:00Z"), days: 3, ids: ["it-1", "champions-league"],
       history: { from: "2025-05-28", until: "2025-05-31", days: 10, max: 100 }, fetchFn: feed(asked), wait: async () => {} } as never) as never as { saved: string[]; history: { saved: string[]; done: string[] } };
-    expect(scoreboards(asked)).toEqual(["20250531", "20250530", "20250529", "20250528", "20250531", "20250530", "20250529", "20250528"]);
+    expect(scoreboards(asked)).toEqual([]);
+    expect(lists(asked)).toEqual(["ita.1 20250528-20250531", "uefa.champions 20250528-20250531"]);
     expect(report.saved).toEqual([]);
+    expect(report.history.saved).toHaveLength(8);
     expect(report.history.done).toEqual(["it-1", "champions-league"]);
     expect(existsSync(join(out, "2024-25", "champions-league", "20250531.json"))).toBe(true);
     expect(JSON.parse(readFileSync(join(out, "history.json"), "utf8"))).toEqual({ "2024-25/it-1": "2025-05-28", "2024-25/champions-league": "2025-05-28" });
