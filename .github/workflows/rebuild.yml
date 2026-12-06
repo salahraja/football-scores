@@ -14,3 +14,10 @@ jobs:
           curl -fsS -X POST -d '{}' "$HOOK" >/dev/null
         env:
           HOOK: ${{ secrets.NETLIFY_BUILD_HOOK }}
+      # Says what a broken rebuild costs: the live site's own build time. From 2026-11-28 to 12-02 nothing rebuilt and Serie A's
+      # Matchday 13 showed no scores, although every failed run above only said the secret was missing. Six builds a day means the
+      # last one should be under 12 hours old; this runs even when the step above fails. It also lists any league with late results.
+      - uses: actions/checkout@v4
+        if: always()
+      - if: always()
+        run: node scripts/api/check-fresh.mjs https://football-scores-salah.netlify.app/api/v1/meta.json --built-within 12
