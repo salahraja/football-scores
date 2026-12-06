@@ -93,17 +93,22 @@ export const kickoffSource = (env = process.env) => (env.BZZOIRO_TOKEN ? "bzzoir
 
 const plain = (t) => String(t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
 // other names a league goes by, where Bzzoiro's could differ from ours by more than spacing ("Liga Portugal Betclic")
-const ALSO = { "pt-1": ["Liga Portugal"], "en-2": ["EFL Championship"], "es-1": ["La Liga", "LaLiga EA Sports"], "de-1": ["1. Bundesliga"] };
+const ALSO = { "pt-1": ["Liga Portugal Betclic", "Liga Portugal"], "en-2": ["EFL Championship"], "es-1": ["La Liga", "LaLiga EA Sports"], "de-1": ["1. Bundesliga"] };
+// a number in a league's name that ours lacks is another division ("Liga Portugal 2", "2. Bundesliga"): never a match by containment
+const digits = (t) => new Set(String(t).match(/\d/g) ?? []);
 
 /** Bzzoiro's id for each of our leagues: same country, men's, and the name equal to ours (or another it goes by), else the shortest
- *  name that contains it ("EFL Championship" for Championship, never "Premier League 2" for Premier League). Leagues not found are listed. */
+ *  name that contains it ("EFL Championship" for Championship), never one with a division number ours lacks ("Premier League 2",
+ *  "Liga Portugal 2": the first live run, 2026-12-06, took the latter for Primeira Liga). Leagues not found are listed. */
 export function bzzoiroLeagues(theirs, ours = allLeagues()) {
   const ids = {}, unmatched = [];
   for (const l of ours) {
     const names = [l.name, ...(ALSO[l.id] ?? [])].map(plain);
     const pool = theirs.filter((t) => !t.is_women && plain(t.country) === plain(l.country));
     const exact = pool.find((t) => names.includes(plain(t.name)));
-    const within = pool.filter((t) => names.some((n) => plain(t.name).includes(n))).sort((a, b) => plain(a.name).length - plain(b.name).length)[0];
+    const own = digits(l.name);
+    const within = pool.filter((t) => [...digits(t.name)].every((d) => own.has(d)))
+      .filter((t) => names.some((n) => plain(t.name).includes(n))).sort((a, b) => plain(a.name).length - plain(b.name).length)[0];
     const hit = exact ?? within;
     if (hit) ids[l.id] = hit.id; else unmatched.push(l.id);
   }

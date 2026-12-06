@@ -166,6 +166,7 @@ describe("kick-offs from Bzzoiro", () => {
     { id: 8, name: "Serie A Women", country: "Italy", is_women: true },
     { id: 9, name: "Coppa Italia", country: "Italy", is_women: false },
     { id: 11, name: "La Liga", country: "Spain", is_women: false },
+    { id: 88, name: "Liga Portugal 2", country: "Portugal", is_women: false },
     { id: 12, name: "Liga Portugal Betclic", country: "Portugal", is_women: false },
     { id: 13, name: "Premier League", country: "England", is_women: false },
     { id: 14, name: "Premier League 2", country: "England", is_women: false },
@@ -209,6 +210,23 @@ describe("kick-offs from Bzzoiro", () => {
     const [m] = fillKickoffs([{ id: "a", date: "2026-12-05", time: null, kickoff: null, home: "alpha", away: "beta", status: "scheduled" }],
       savedKickoffs(out, "it-1"), "Europe/Rome");
     expect(m).toMatchObject({ date: "2026-12-06", time: "18:00", kickoff: "2026-12-06T18:00:00+01:00" });
+  });
+
+  // the first live run (2026-12-06): every Primeira Liga game stayed untimed, because "Liga Portugal 2" (the second division) is a shorter
+  // name containing "Liga Portugal" than the top flight's "Liga Portugal Betclic"
+  it("never takes a league's second division for it", () => {
+    expect(bzzoiroLeagues([{ id: 88, name: "Liga Portugal 2", country: "Portugal" }], ours).ids["pt-1"]).toBeUndefined();
+    expect(bzzoiroLeagues([{ id: 20, name: "2. Bundesliga", country: "Germany" }], [{ id: "de-1", name: "Bundesliga", country: "Germany" }]).ids["de-1"]).toBeUndefined();
+  });
+
+  // the same run: Racing Santander v Deportivo stayed untimed. Checked against Bzzoiro's public league pages for all eight leagues on
+  // 2026-12-06: 152 of 156 clubs reach our ids as they are; these four are spelt otherwise
+  it("Bzzoiro's spellings of this season's clubs reach our ids", async () => {
+    const { teamId } = await import("../scripts/api/teams.mjs");
+    expect(teamId("Real Racing Club")).toBe("racing-santander");
+    expect(teamId("Borussia M'gladbach")).toBe("borussia-monchengladbach");
+    expect(teamId("CF Estrela Amadora")).toBe("estrela-da-amadora");
+    expect(teamId("Wolverhampton")).toBe("wolverhampton-wanderers");
   });
 
   it("a league Bzzoiro does not have is named, and a refused token fails every league without throwing", async () => {
