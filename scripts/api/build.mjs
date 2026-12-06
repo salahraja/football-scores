@@ -15,6 +15,7 @@ import { computeTable } from "./table.mjs";
 import { teamId } from "./teams.mjs";
 import { teamCalendars } from "./calendar.mjs";
 import { goalsFromSaved, goalsIndex } from "./goals.mjs";
+import { goalsFromBzzoiro } from "./fetch-bzzoiro-goals.mjs";
 import { seasonByPlayer } from "./players.mjs";
 import { applyResults, parseNames, parseResults } from "./wikipedia.mjs";
 import { parseLeaders } from "./leaders.mjs";
@@ -29,7 +30,7 @@ const BZZOIRO = { name: "Bzzoiro", url: "https://sports.bzzoiro.com/", licence: 
 /** A league's seasons on file, oldest first: openfootball's from `seasons`, or, for a league with a Bzzoiro id, every season fetch-bzzoiro
  *  saved for it ("2026", "2026-27"), whichever way the league names its seasons. */
 function seasonFiles(league, { input, bzzoiro, seasons }) {
-  if (league.bzzoiro) {
+  if (league.bzzoiro && !league.openfootball) {
     if (!existsSync(bzzoiro)) return [];
     return readdirSync(bzzoiro).filter((s) => /^\d{4}(-\d{2})?$/.test(s) && existsSync(join(bzzoiro, s, `${league.id}.json`))).sort()
       .map((season) => ({ season, path: join(bzzoiro, season, `${league.id}.json`), source: "bzzoiro" }));
@@ -169,7 +170,7 @@ export function latestByPlayer(files, matches, teams) {
 }
 
 /** Build everything in memory, check it, then write it all at once. Throws (writing nothing) when any season fails validation. */
-export function build({ input = "data/openfootball", wikipedia = join(ROOT, "data/wikipedia"), espn = join(ROOT, "data/espn"), bzzoiro = join(ROOT, "data/bzzoiro"), out = "public", seasons = ["2025-26", "2026-27"], now = new Date().toISOString(), mutate, zones = loadZones } = {}) {
+export function build({ input = "data/openfootball", wikipedia = join(ROOT, "data/wikipedia"), espn = join(ROOT, "data/espn"), bzzoiro = join(ROOT, "data/bzzoiro"), bzzoiroGoals = join(ROOT, "data/bzzoiro/goals"), out = "public", seasons = ["2025-26", "2026-27"], now = new Date().toISOString(), mutate, zones = loadZones } = {}) {
   const files = new Map();
   const meta = { version: 1, generatedAt: now, sources: [OPENFOOTBALL], leagues: {} };
   // a game more than three days before the build with no result: its source has stalled (see api:check)
@@ -313,6 +314,14 @@ export function build({ input = "data/openfootball", wikipedia = join(ROOT, "dat
       if (!index.games) continue;
       files.set(`api/v1/${comp}/${season}/goals.json`, { competition: comp, season, games: index.games, goals: index.goals, short: index.short, over: index.over });
       goalsBySeason.set(season, [...(goalsBySeason.get(season) ?? []), ...index.goals.map((g) => ({ competition: comp, ...g }))]);
+    }
+  }
+  // Bzzoiro's goals (fetch-bzzoiro-goals.mjs; 2026-12-06) take the place of ESPN's for each competition and season they cover: ESPN's terms
+  // do not allow public display, Bzzoiro's licence does, and its goals add up to the score
+  for (const [season, comps] of goalsFromBzzoiro(bzzoiroGoals)) {
+    for (const [comp, { games, goals }] of comps) {
+      files.set(`api/v1/${comp}/${season}/goals.json`, { competition: comp, season, source: "bzzoiro", games, goals });
+      goalsBySeason.set(season, [...(goalsBySeason.get(season) ?? []).filter((g) => g.competition !== comp), ...goals.map((g) => ({ competition: comp, ...g }))]);
     }
   }
   // one file per season with every competition's goals, newest first: a phone keeps a few of these and answers with no network

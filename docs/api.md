@@ -228,6 +228,14 @@ shape (a faded "?–?") with a **Show score** button under it.
   Vitória is "Vitória - BA" (`vitoria-ba`), since "Vitória" is Portugal's Vitória de Guimarães here, and Chile's "Everton CD" is Everton de
   Viña del Mar only on Chile's pages (leagues.json `liveAliases`), never the Premier League's Everton. Not yet for these three: table zones,
   top scorers (no Wikipedia page read), squads and game detail (no ESPN).
+- **This season's goals** (`api/v1/goals/<season>.json` and each competition's `goals.json`, PR #115's shape; overnight queue,
+  2026-12-06): from Bzzoiro's match incidents for every league with a `bzzoiro` id. `scripts/api/fetch-bzzoiro-goals.mjs` lists each
+  league's finished games of its current season (again after six hours), then fetches each game not saved yet, newest first, at most 150 a
+  build (`BZZOIRO_GOALS_MAX`): its incidents and its lineups (for the full names), saved reduced in `data/bzzoiro/goals/<season>/<event>.json`
+  (git-ignored, Netlify's cache). A game is fetched once. Where Bzzoiro has a competition's season, its goals take the place of ESPN's in
+  the goals files (`source: "bzzoiro"`). Checked on the archive's 471 games of four leagues (2026-12-06): every club reached our ids, and
+  the goals added up to the full-time score in every game (a list read mid-game can be a goal short, so the score is the incidents' own).
+  Brazil and Chile's goals are in `goals/2026.json`, their season.
 - **Game detail (lineups, timeline, shots, touch zones):** ESPN's football feeds, read by `scripts/api/fetch-espn.mjs` and reduced
   to our own small summary by `scripts/api/espn.mjs`. **Salah's decision, 25 November 2026: use them while golboard has no customers.**
   ESPN's terms (Disney's Terms of Use) allow personal, non-commercial use only and forbid automated access and public display without

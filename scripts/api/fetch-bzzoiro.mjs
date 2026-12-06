@@ -69,7 +69,7 @@ export async function fetchBzzoiroSeasons({ out, token, leagues = allLeagues(), 
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.json();
   };
-  for (const league of leagues.filter((l) => l.bzzoiro)) {
+  for (const league of leagues.filter((l) => l.bzzoiro && !l.openfootball)) {  // the others' games come from openfootball
     try {
       const info = await get(`${API}/leagues/${league.bzzoiro}/`);
       const s = info.current_season;
