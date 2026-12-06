@@ -158,6 +158,18 @@ describe("the assists list", () => {
     expect(assistsLeaders([goal(null, "alpha")], {})).toBeNull();
   });
 
+  // 2026-12-06, Salah comparing with FotMob: our assists were a third of theirs. Each build reads 150 games, newest first, so the
+  // season fills in over several builds; until every finished game is read the list is short, and a short list is worse than none.
+  it("is left out, saying how far the reading has got, until every finished game of the season is read", () => {
+    const dir = saved();
+    writeFileSync(join(dir, "lists.json"), JSON.stringify({ "it-1": { at: "2026-12-06T06:00:00Z", season: "2026-27",
+      games: [{ id: 1, home_team: "Alpha", away_team: "Beta" }, { id: 2, home_team: "Alpha", away_team: "Beta" }, { id: 3, home_team: "Beta", away_team: "Alpha" }] } }));
+    const out = fresh();
+    build({ input: "tests/fixtures/openfootball", wikipedia: fresh(), espn: fresh(), bzzoiro: fresh(), bzzoiroGoals: dir, out, seasons: ["2025-26"], now: "2026-12-06T06:00:00Z" });
+    const leaders = JSON.parse(readFileSync(join(out, "api/v1/it-1/2026-27/leaders.json"), "utf8"));
+    expect(leaders.assists).toMatchObject({ incomplete: true, games: 1, of: 3, rows: [] });
+  });
+
   it("the build puts it in leaders.json beside the other lists, and makes the file when there was none", () => {
     const out = fresh();
     build({ input: "tests/fixtures/openfootball", wikipedia: fresh(), espn: fresh(), bzzoiro: fresh(), bzzoiroGoals: saved(), out, seasons: ["2025-26"], now: "2026-12-06T06:00:00Z" });

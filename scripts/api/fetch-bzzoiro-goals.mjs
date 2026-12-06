@@ -139,6 +139,20 @@ export function goalsFromBzzoiro(dir, leagues = allLeagues()) {
   return out;
 }
 
+/** Each league's season and how many of its games are finished, as fetchBzzoiroGoals listed them (lists.json), hidden teams' games
+ *  left out as the fetch leaves them out: Map league -> { season, finished }. Empty when there is no list (a first build, the tests). */
+export function bzzoiroFinished(dir) {
+  const out = new Map();
+  let lists = {};
+  try { lists = JSON.parse(readFileSync(join(dir, "lists.json"), "utf8")); } catch { return out; }
+  for (const [league, entry] of Object.entries(lists)) {
+    if (!entry?.season || !Array.isArray(entry.games)) continue;
+    const finished = entry.games.filter((e) => !HIDDEN_TEAM.test(e.home_team ?? "") && !HIDDEN_TEAM.test(e.away_team ?? "")).length;
+    out.set(league, { season: entry.season, finished });
+  }
+  return out;
+}
+
 /** A season's top 20 assist-makers from its goals (each goal's assistName; Bzzoiro names an assist on open-play goals only), most first,
  *  ties sharing a rank and listed by name, with the club the goal counted for (`names`: our id -> the club's name). Null with none. */
 export function assistsLeaders(goals, names = {}) {
