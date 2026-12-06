@@ -60,7 +60,7 @@
             }
           ]
         },
-        "source": { "enum": ["openfootball", "correction", "wikipedia"] },
+        "source": { "enum": ["openfootball", "correction", "wikipedia", "bzzoiro"] },
         "correctionSource": { "type": "string", "pattern": "^https://" },
         "sourceUrl": { "type": "string", "pattern": "^https://" }
       },

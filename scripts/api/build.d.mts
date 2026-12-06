@@ -11,3 +11,6 @@ export function gameFiles(dir: string, matches: Array<Record<string, any>>, team
 export function witness(merged: Array<Record<string, any>>, unmerged: Array<Record<string, any>>, dir: string): { matches: Array<Record<string, any>>; overruled: string[] };
 export function playersFile(dir: string, teams: Record<string, string>): { source: { name: string; url: string }; players: Array<{ id: string; name: string; team: string; number: number | null; position: string | null }> } | null;
 export function latestByPlayer(files: Map<string, any>, matches: Array<Record<string, any>>, teams: Record<string, string>): Record<string, { game: string; date: string; title: string; touches: number; shots: number; goals: number }>;
+export function bzzoiroResults(dir: string, league: { id: string; names?: Record<string, string> }, season: string): Array<{ id: number; kickoff: string; home: string; away: string; ft: number[] }>;
+export function fillFromBzzoiro(matches: Array<Record<string, any>>, results: Array<{ kickoff: string; home: string; away: string; ft: number[] }>):
+  { matches: Array<Record<string, any>>; filled: number; overruled: string[] };
