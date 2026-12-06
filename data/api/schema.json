@@ -274,6 +274,34 @@
         "games": { "type": "array", "items": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9-]+$" } } }
     },
 
+    "goal": {
+      "description": "One goal: team is the side it counted for, so an own goal's player plays for `against`. player and assist are ESPN's ids; a scorer the feed did not name is null, never guessed. An assist is given for open-play goals only.",
+      "type": "object", "required": ["date", "game", "minute", "kind", "team", "against", "player", "name", "assist", "assistName"],
+      "properties": {
+        "competition": { "type": "string", "minLength": 1 },
+        "date": { "$ref": "#/$defs/date" }, "game": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9-]+$" }, "minute": { "type": "string" },
+        "kind": { "enum": ["goal", "penalty", "own-goal"] }, "team": { "type": "string", "minLength": 1 }, "against": { "type": "string", "minLength": 1 },
+        "player": { "type": ["string", "null"] }, "name": { "type": ["string", "null"] }, "assist": { "type": ["string", "null"] }, "assistName": { "type": ["string", "null"] } }
+    },
+
+    "goalIndex": {
+      "description": "Every goal of a league's or tournament's season in one file, newest first (the latest game, then the latest minute), from the games with detail (games/*.json; `games` says how many). A penalty shootout's kicks are left out. short names the games whose goals do not add up to the score. Only seasons with at least one game file.",
+      "type": "object", "required": ["competition", "season", "games", "goals", "short", "over"], "additionalProperties": false,
+      "properties": {
+        "competition": { "type": "string", "minLength": 1 }, "season": { "type": "string", "minLength": 1 }, "games": { "$ref": "#/$defs/count" },
+        "goals": { "type": "array", "items": { "$ref": "#/$defs/goal" } },
+        "short": { "type": "array", "items": { "type": "string" } },
+        "over": { "description": "Games whose goals add up to more than the score after repeats are dropped: the feed kept a goal that did not count, and which one is unknown.", "type": "array", "items": { "type": "string" } } }
+    },
+
+    "goalsSeason": {
+      "description": "api/v1/goals/<season>.json: every competition's goals of one season in one file, newest first, each with its competition's id. For a reader that keeps the data on the device and answers with no network.",
+      "type": "object", "required": ["season", "goals"], "additionalProperties": false,
+      "properties": {
+        "season": { "type": "string", "minLength": 1 },
+        "goals": { "type": "array", "items": { "allOf": [{ "$ref": "#/$defs/goal" }, { "type": "object", "required": ["competition"] }] } } }
+    },
+
     "playerSeason": {
       "description": "Each player's season in a league, added up from the games with detail (games/*.json; `games` says how many): appearances, starts, minutes (from substitutions and red cards), goals (penalties in, own goals out), assists, shots, shots on target, ESPN's xG (shots without one counted in noXg, not guessed), touches, the 30 touch zones added up, and each game newest first. Only players who started or came on.",
       "type": "object",

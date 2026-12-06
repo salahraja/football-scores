@@ -58,7 +58,7 @@ export function toSeason(events, league, name) {
 
 /** Each league with a `bzzoiro` id: its current season, then that season's games, page by page; saved per season. A league that fails keeps
  *  its saved season and is named in `failed`. The token goes only into the Authorization header. Never throws. */
-export async function fetchBzzoiroSeasons({ out, token, leagues = allLeagues(), fetchFn = fetch, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+export async function fetchBzzoiroSeasons({ out, token, leagues = allLeagues(), fetchFn = fetch, wait = (ms) => new Promise((r) => setTimeout(r, ms)), now = new Date() }) {
   const report = { saved: [], failed: [] };
   if (!token) return report;
   const headers = { Authorization: `Token ${token}`, Accept: "application/json" };
@@ -69,7 +69,7 @@ export async function fetchBzzoiroSeasons({ out, token, leagues = allLeagues(), 
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.json();
   };
-  for (const league of leagues.filter((l) => l.bzzoiro)) {
+  for (const league of leagues.filter((l) => l.bzzoiro && !l.openfootball)) {  // the others' games come from openfootball
     try {
       const info = await get(`${API}/leagues/${league.bzzoiro}/`);
       const s = info.current_season;
@@ -83,6 +83,17 @@ export async function fetchBzzoiroSeasons({ out, token, leagues = allLeagues(), 
         url = page.next ?? null;
       }
       const season = toSeason(events, league, info.name ?? league.name);
+      // the table's bands as the competition publishes them, and the season's top scorers (2026-12-06): a league with no Wikipedia page
+      // read and no zones of ours still gets both. Either can fail without losing the games.
+      try {
+        const table = await get(`${API}/leagues/${league.bzzoiro}/standings/?season_id=${s.id}`);
+        if (!table.grouped && Array.isArray(table.zones) && table.zones.length) season.zones = table.zones.map(({ key, label, type, from, to }) => ({ key, label, type, from, to }));
+      } catch { /* no zones this time */ }
+      try {
+        const top = await get(`${API}/leagues/${league.bzzoiro}/top/scorers/?season_id=${s.id}&limit=20`);
+        if (top.leaders?.length) season.leaders = { asOf: now.toISOString().slice(0, 10),
+          rows: top.leaders.map((r) => ({ rank: r.rank, player: r.player_name, club: r.team_name, value: r.value })) };
+      } catch { /* no scorers this time */ }
       const target = join(out, label, `${league.id}.json`);
       mkdirSync(dirname(target), { recursive: true });
       writeFileSync(`${target}.tmp`, JSON.stringify(season, null, 1));
