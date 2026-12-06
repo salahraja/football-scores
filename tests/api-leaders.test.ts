@@ -72,7 +72,8 @@ describe("reading league leaders from a Wikipedia season page", () => {
     expect(cleanSheets).toBeNull();
   });
 
-  for (const league of leagues()) {
+  // the leagues with openfootball 2025-26 fixtures; Brazil, Turkey and Chile come from Bzzoiro (tests/api-bzzoiro-leagues.test.ts)
+  for (const league of leagues().filter((l) => l.openfootball)) {
     it(`${league.name}: every row is plain text and every rank agrees with the counts`, () => {
       const { goals, cleanSheets } = lead(league.id);
       for (const list of [goals, cleanSheets].filter(Boolean)) {

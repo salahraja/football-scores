@@ -47,7 +47,7 @@ export async function fetchPages({ out, seasons, ids = leagues().map((l) => l.id
   const report = { saved: [], kept: [] };
   for (const season of seasons) {
     const dashed = season.replace("-", "–");
-    for (const league of leagues().filter((l) => ids.includes(l.id))) {
+    for (const league of leagues().filter((l) => l.wikipedia && ids.includes(l.id))) {  // Brazil, Turkey, Chile: no season page read yet
       const name = `${season}/${league.id}`;
       try {
         let got = await page(`${dashed} ${league.wikipedia}`, fetchFn);
