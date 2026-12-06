@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { build } from "../scripts/api/build.mjs";
-import { fetchBzzoiroGoals, goalsFromBzzoiro, reduceGame } from "../scripts/api/fetch-bzzoiro-goals.mjs";
+import { assistsLeaders, fetchBzzoiroGoals, goalsFromBzzoiro, reduceGame } from "../scripts/api/fetch-bzzoiro-goals.mjs";
 
 // This season's goals from Bzzoiro (overnight queue, 2026-12-06): the app's Ask box reads api/v1/goals/<season>.json (PR #115's shape) and
 // said "This season's goals aren't on golboard yet". Bzzoiro gives each finished game's incidents: goal_type regular | penalty | ownGoal,
@@ -107,14 +107,15 @@ describe("fetching the goals", () => {
   });
 });
 
+function saved() {
+  const dir = fresh();
+  mkdirSync(join(dir, "2026-27"), { recursive: true });
+  const g = reduceGame(event(501, "Alpha FC", "Beta Calcio", "2026-11-29T23:30:00Z"), incidents, lineups, { id: "it-1", season: "2026-27" });
+  writeFileSync(join(dir, "2026-27", "501.json"), JSON.stringify(g));
+  return dir;
+}
+
 describe("the goals index from Bzzoiro", () => {
-  function saved() {
-    const dir = fresh();
-    mkdirSync(join(dir, "2026-27"), { recursive: true });
-    const g = reduceGame(event(501, "Alpha FC", "Beta Calcio", "2026-11-29T23:30:00Z"), incidents, lineups, { id: "it-1", season: "2026-27" });
-    writeFileSync(join(dir, "2026-27", "501.json"), JSON.stringify(g));
-    return dir;
-  }
 
   it("in PR #115's shape, newest first, with the date in the league's clock and our club ids", () => {
     const index = goalsFromBzzoiro(saved(), [{ id: "it-1", tz: "Europe/Rome" }]);
@@ -135,5 +136,35 @@ describe("the goals index from Bzzoiro", () => {
     expect(file.goals).toHaveLength(4);
     expect(file.goals[0]).toMatchObject({ competition: "it-1", date: "2026-11-30", minute: "90'+4'", name: "Bea Bravo" });
     expect(JSON.parse(readFileSync(join(out, "api/v1/it-1/2026-27/goals.json"), "utf8"))).toMatchObject({ competition: "it-1", season: "2026-27", source: "bzzoiro" });
+  });
+});
+
+// Assists (overnight queue, 2026-12-06): the goals from Bzzoiro carry the assist's full name, so leaders.json gets a top-20 assists list
+// beside the scorers and clean sheets, for every league whose season's goals come from Bzzoiro.
+describe("the assists list", () => {
+  const goal = (assistName: string | null, team: string, kind = "goal", date = "2026-11-30") =>
+    ({ date, game: `${date}-${team}-x`, minute: "10'", kind, team, against: "x", player: "1", name: "Someone", assist: null, assistName });
+
+  it("counts each player's assists, best first, ties sharing a rank, at most 20, and names the club", () => {
+    const goals = [goal("Dora Delta", "alpha"), goal("Dora Delta", "alpha"), goal("Cleo Charlie", "beta"), goal("Ed Echo", "beta"),
+      goal(null, "alpha"), goal("Dora Delta", "alpha", "penalty")];
+    const list = assistsLeaders(goals, { alpha: "Alpha FC", beta: "Beta Calcio" });
+    expect(list).toEqual({ asOf: "2026-11-30", rows: [
+      { rank: 1, player: "Dora Delta", club: "Alpha FC", team: "alpha", value: 2 },
+      { rank: 2, player: "Cleo Charlie", club: "Beta Calcio", team: "beta", value: 1 },
+      { rank: 2, player: "Ed Echo", club: "Beta Calcio", team: "beta", value: 1 }] });
+    const many = Array.from({ length: 30 }, (_, i) => goal(`Player ${i}`, "alpha"));
+    expect(assistsLeaders(many, { alpha: "Alpha FC" })!.rows).toHaveLength(20);
+    expect(assistsLeaders([goal(null, "alpha")], {})).toBeNull();
+  });
+
+  it("the build puts it in leaders.json beside the other lists, and makes the file when there was none", () => {
+    const out = fresh();
+    build({ input: "tests/fixtures/openfootball", wikipedia: fresh(), espn: fresh(), bzzoiro: fresh(), bzzoiroGoals: saved(), out, seasons: ["2025-26"], now: "2026-12-06T06:00:00Z" });
+    const leaders = JSON.parse(readFileSync(join(out, "api/v1/it-1/2026-27/leaders.json"), "utf8"));
+    // one assist each: both first, in name order
+    expect(leaders.assists.rows).toEqual([{ rank: 1, player: "Cleo Charlie", club: "beta", team: "beta", value: 1 },
+      { rank: 1, player: "Dora Delta", club: "alpha", team: "alpha", value: 1 }]);
+    expect(leaders.assists.source.name).toBe("Bzzoiro");
   });
 });
