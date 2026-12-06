@@ -83,10 +83,6 @@
     "cabo-verde": "cape-verde",
     "republic-of-the-congo": "congo",
     "cote-ivoire": "ivory-coast",
-    "real-racing": "racing-santander",
-    "borussia-gladbach": "borussia-monchengladbach",
-    "estrela-amadora": "estrela-da-amadora",
-    "wolverhampton": "wolverhampton-wanderers",
     "athletico-paranaense-pr": "athletico",
     "atletico-mineiro-mg": "atletico-mineiro",
     "bahia-ba": "bahia",
@@ -107,6 +103,10 @@
     "corum-belediyespor": "corum",
     "gaziantep-kulubu": "gaziantep",
     "istanbul-basaksehir": "basaksehir",
-    "univ-catolica": "universidad-catolica"
+    "univ-catolica": "universidad-catolica",
+    "real-racing": "racing-santander",
+    "borussia-gladbach": "borussia-monchengladbach",
+    "estrela-amadora": "estrela-da-amadora",
+    "wolverhampton": "wolverhampton-wanderers"
   }
 }
