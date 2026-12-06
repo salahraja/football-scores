@@ -19,7 +19,7 @@ const DAY = 86_400_000;
  *  `days` ahead) on which openfootball has a game with neither a time nor a score. openfootball often puts a whole matchday on one date
  *  (all nine Bundesliga games on Saturday 5 December 2026) while the games are spread from Friday to Monday, so the two days before and
  *  the three after are asked too. Each league day once, in date order. */
-export function untimed({ dir, leagues = allLeagues(), now = new Date(), days = 10 }) {
+export function untimed({ dir, leagues = allLeagues(), now = new Date(), days = 10, all = false }) {
   const iso = (t) => new Date(t).toISOString().slice(0, 10);
   const from = iso(now.getTime() - DAY);
   const to = iso(now.getTime() + days * DAY);
@@ -34,7 +34,9 @@ export function untimed({ dir, leagues = allLeagues(), now = new Date(), days = 
       let matches = [];
       try { matches = JSON.parse(readFileSync(file, "utf8")).matches ?? []; } catch { continue; }
       for (const m of matches) {
-        if (m.time || m.score || m.date < from || m.date > to) continue;
+        // `all` (Bzzoiro, one request a league whatever the days): every game not yet played, as openfootball's time can be a
+        // placeholder on the wrong day (2026-12-06); ESPN, a request a day: only the games with no time
+        if ((m.time && !all) || m.score || m.date < from || m.date > to) continue;
         const at = Date.parse(`${m.date}T00:00:00Z`);
         for (let k = -2; k <= 3; k++) dates.add(iso(at + k * DAY));
       }
@@ -93,17 +95,22 @@ export const kickoffSource = (env = process.env) => (env.BZZOIRO_TOKEN ? "bzzoir
 
 const plain = (t) => String(t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
 // other names a league goes by, where Bzzoiro's could differ from ours by more than spacing ("Liga Portugal Betclic")
-const ALSO = { "pt-1": ["Liga Portugal"], "en-2": ["EFL Championship"], "es-1": ["La Liga", "LaLiga EA Sports"], "de-1": ["1. Bundesliga"] };
+const ALSO = { "pt-1": ["Liga Portugal Betclic", "Liga Portugal"], "en-2": ["EFL Championship"], "es-1": ["La Liga", "LaLiga EA Sports"], "de-1": ["1. Bundesliga"] };
+// a number in a league's name that ours lacks is another division ("Liga Portugal 2", "2. Bundesliga"): never a match by containment
+const digits = (t) => new Set(String(t).match(/\d/g) ?? []);
 
 /** Bzzoiro's id for each of our leagues: same country, men's, and the name equal to ours (or another it goes by), else the shortest
- *  name that contains it ("EFL Championship" for Championship, never "Premier League 2" for Premier League). Leagues not found are listed. */
+ *  name that contains it ("EFL Championship" for Championship), never one with a division number ours lacks ("Premier League 2",
+ *  "Liga Portugal 2": the first live run, 2026-12-06, took the latter for Primeira Liga). Leagues not found are listed. */
 export function bzzoiroLeagues(theirs, ours = allLeagues()) {
   const ids = {}, unmatched = [];
   for (const l of ours) {
     const names = [l.name, ...(ALSO[l.id] ?? [])].map(plain);
     const pool = theirs.filter((t) => !t.is_women && plain(t.country) === plain(l.country));
     const exact = pool.find((t) => names.includes(plain(t.name)));
-    const within = pool.filter((t) => names.some((n) => plain(t.name).includes(n))).sort((a, b) => plain(a.name).length - plain(b.name).length)[0];
+    const own = digits(l.name);
+    const within = pool.filter((t) => [...digits(t.name)].every((d) => own.has(d)))
+      .filter((t) => names.some((n) => plain(t.name).includes(n))).sort((a, b) => plain(a.name).length - plain(b.name).length)[0];
     const hit = exact ?? within;
     if (hit) ids[l.id] = hit.id; else unmatched.push(l.id);
   }
@@ -155,7 +162,7 @@ export async function fetchKickoffsBzzoiro({ out, days, token, leagues = allLeag
         const page = await get(url);
         for (const e of page.results ?? []) {
           if (!e.event_date || !e.home_team || !e.away_team) continue;
-          games.push({ bzzoiro: String(e.id), kickoff: e.event_date, home: e.home_team, away: e.away_team });
+          games.push({ bzzoiro: String(e.id), kickoff: e.event_date, home: e.home_team, away: e.away_team, ...(Number.isInteger(e.round_number) ? { round: e.round_number } : {}) });
         }
         url = page.next ?? null;
       }
@@ -178,19 +185,25 @@ function local(iso, tz) {
   return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
 }
 
-/** Our games without a time take ESPN's kick-off when ESPN has the same two clubs within three days (the nearest, if two): the local
- *  time, the ESPN day as the game's date (openfootball's date for a matchday it has not timed is often only the weekend's), and the
- *  kickoff with the league's offset, so `kickoff` always starts with `date` and `time`. The id stays. A game that has a time keeps it,
- *  and a game played or with a score is never touched. Returns new match objects; `espn` is one league's list from kickoffs.json. */
+/** The kick-off of our games not yet played, from the fetched list (`espn`: one league's list from kickoffs.json):
+ *  - Bzzoiro's (entries with a `bzzoiro` id) is the one shown for any game not yet played, even where openfootball has a time: openfootball's
+ *    time can be a placeholder on the wrong day (the Premier League's Matchday 14 on Saturday 15:00 while three of its games were on Sunday,
+ *    2026-12-06). It is matched by the two clubs and the round when Bzzoiro gives one, else by the two clubs within three days.
+ *  - ESPN's only fills a game with no time, by the two clubs within three days (the nearest, if two).
+ *  The game takes the local time, the day as its date, and the kickoff with the league's offset, so `kickoff` always starts with `date`
+ *  and `time`. The id stays. A game played or with a score is never touched. Returns new match objects. */
 export function fillKickoffs(matches, espn = [], tz) {
   if (!espn.length) return matches;
+  const roundOf = (m) => Number((m.round ?? "").match(/^Matchday (\d+)$/i)?.[1] ?? NaN);
   return matches.map((m) => {
-    if (m.time || m.kickoff || m.score) return m;
+    if (m.score || m.status === "finished") return m;
     const day = Date.parse(`${m.date}T00:00:00Z`);
-    const near = espn.filter((x) => teamId(x.home) === m.home && teamId(x.away) === m.away)
-      .map((x) => ({ x, at: local(x.kickoff, tz), gap: 0 }))
+    const same = espn.filter((x) => teamId(x.home) === m.home && teamId(x.away) === m.away && (x.bzzoiro || !(m.time || m.kickoff)));
+    const byRound = same.filter((x) => x.bzzoiro && Number.isInteger(x.round) && x.round === roundOf(m));
+    const near = (byRound.length ? byRound : same.filter((x) => !Number.isInteger(x.round) || !Number.isInteger(roundOf(m)) || x.round === roundOf(m)))
+      .map((x) => ({ x, at: local(x.kickoff, tz) }))
       .map((c) => ({ ...c, gap: Math.abs(Date.parse(`${c.at.date}T00:00:00Z`) - day) }))
-      .filter((c) => c.gap <= 3 * DAY)
+      .filter((c) => byRound.length || c.gap <= 3 * DAY)
       .sort((a, b) => a.gap - b.gap);
     if (!near.length) return m;
     const { date, time } = near[0].at;
@@ -208,7 +221,7 @@ export function savedKickoffs(file, league) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
   const i = process.argv.indexOf("--days");
-  const days = untimed({ dir: join(root, "data/openfootball"), days: i > 0 ? Number(process.argv[i + 1]) : 10 });
+  const days = untimed({ dir: join(root, "data/openfootball"), days: i > 0 ? Number(process.argv[i + 1]) : 10, all: kickoffSource() === "bzzoiro" });
   const out = join(root, "data/espn/kickoffs.json");
   if (kickoffSource() === "bzzoiro") {
     const report = await fetchKickoffsBzzoiro({ out, days, token: process.env.BZZOIRO_TOKEN });
