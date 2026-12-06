@@ -3,6 +3,8 @@
 export const COMPETITION: Record<string, string> = {
   "it-1": "italian-serie-a", "en-1": "english-premier-league", "es-1": "spanish-la-liga", "de-1": "bundesliga",
   "fr-1": "french-ligue-1", "nl-1": "netherlands-eredivisie", "en-2": "english-football-league-championship",
+  // Brazil, Turkey and Chile (2026-12-05; data/api/leagues.json `sportscore`, each checked on its match days)
+  "br-1": "brazilian-serie-a", "tr-1": "turkish-super-league", "cl-1": "chi-liga-de-primera",
   // the internationals the homepage opens on in a break (internationals.ts)
   "nations-league": "uefa-nations-league", afcon: "caf-africa-cup-of-nations",
 };
