@@ -4,16 +4,18 @@
 // and for each tournament with a saved <wikipedia>/<season>/<id>.json, <out>/api/v1/tournaments.json and <out>/api/v1/<id>/<season>/{matches,groups,teams}.json.
 // Every season is checked before anything is written; one failure and nothing is written, so the last good API stays up.
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { SITE, hiddenCountries, leagues, tournaments, loadAdjustments, loadCorrections, loadPostponed, loadZones, zoneNames } from "./config.mjs";
+import { SITE, hiddenCountries, leagues, nationNames, tournaments, loadAdjustments, loadCorrections, loadPostponed, loadZones, zoneNames } from "./config.mjs";
 import { kickoff } from "./time.mjs";
 import { fillKickoffs, savedKickoffs } from "./fetch-kickoffs.mjs";
 import { applyCorrections, parseSeason } from "./openfootball.mjs";
 import { computeTable } from "./table.mjs";
 import { teamId } from "./teams.mjs";
 import { teamCalendars } from "./calendar.mjs";
+import { goalsFromSaved, goalsIndex } from "./goals.mjs";
+import { goalsFromBzzoiro } from "./fetch-bzzoiro-goals.mjs";
 import { seasonByPlayer } from "./players.mjs";
 import { applyResults, parseNames, parseResults } from "./wikipedia.mjs";
 import { parseLeaders } from "./leaders.mjs";
@@ -21,6 +23,20 @@ import { groupTables, nation, pageGames } from "./tournament.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const OPENFOOTBALL = { name: "openfootball", url: "https://github.com/openfootball/football.json", licence: "CC0-1.0" };
+// Brazil, Turkey and Chile (2026-12-05): openfootball does not keep them; fetch-bzzoiro.mjs saves their seasons from Bzzoiro, whose licence
+// (v4.0) allows showing the data in our own site and app
+const BZZOIRO = { name: "Bzzoiro", url: "https://sports.bzzoiro.com/", licence: "Bzzoiro API Data Licence v4.0" };
+
+/** A league's seasons on file, oldest first: openfootball's from `seasons`, or, for a league with a Bzzoiro id, every season fetch-bzzoiro
+ *  saved for it ("2026", "2026-27"), whichever way the league names its seasons. */
+function seasonFiles(league, { input, bzzoiro, seasons }) {
+  if (league.bzzoiro && !league.openfootball) {
+    if (!existsSync(bzzoiro)) return [];
+    return readdirSync(bzzoiro).filter((s) => /^\d{4}(-\d{2})?$/.test(s) && existsSync(join(bzzoiro, s, `${league.id}.json`))).sort()
+      .map((season) => ({ season, path: join(bzzoiro, season, `${league.id}.json`), source: "bzzoiro" }));
+  }
+  return seasons.map((season) => ({ season, path: join(input, season, `${league.openfootball}.json`), source: "openfootball" })).filter((f) => existsSync(f.path));
+}
 const WIKIPEDIA = { name: "Wikipedia", url: "https://en.wikipedia.org/", licence: "CC-BY-SA-4.0" };
 const goal = (n) => Number.isInteger(n) && n >= 0 && n < 50;
 
@@ -51,6 +67,23 @@ export function leadersFile(stats, teams) {
   const ids = (list) => list && { asOf: list.asOf,
     rows: list.rows.map((r) => ({ rank: r.rank, player: r.player, club: r.club, team: teams[teamId(r.club)] ? teamId(r.club) : null, value: r.value })) };
   return { source: { ...WIKIPEDIA, url: `https://en.wikipedia.org/?oldid=${stats.revid}` }, goals: ids(lists.goals), cleanSheets: ids(lists.cleanSheets) };
+}
+
+/** The season's top scorers as fetch-bzzoiro.mjs saved them from Bzzoiro, in leadersFile's shape (no clean sheets: Bzzoiro ranks none), or
+ *  null. A club with no team this season gets team null. */
+function bzzoiroLeaders(saved, teams) {
+  if (!saved?.rows?.length) return null;
+  return { source: BZZOIRO, goals: { asOf: saved.asOf ?? null,
+    rows: saved.rows.map((r) => ({ rank: r.rank, player: r.player, club: r.club, team: teams[teamId(r.club)] ? teamId(r.club) : null, value: r.value })) },
+    cleanSheets: null };
+}
+
+/** Team names never to index from the competitions fetched from ESPN alone (data/api/espn-only.json `hideTeams`, when that file exists):
+ *  clubs of a hidden country, which tournaments.json's country codes cannot name because ESPN's games carry no country. */
+function espnOnlyHidden() {
+  const path = join(ROOT, "data/api/espn-only.json");
+  if (!existsSync(path)) return [];
+  try { return JSON.parse(readFileSync(path, "utf8")).hideTeams ?? []; } catch { return []; }
 }
 
 /** The games fetch-espn.mjs saved for one league season, in file-name order; [] when there are none. */
@@ -146,7 +179,7 @@ export function latestByPlayer(files, matches, teams) {
 }
 
 /** Build everything in memory, check it, then write it all at once. Throws (writing nothing) when any season fails validation. */
-export function build({ input = "data/openfootball", wikipedia = join(ROOT, "data/wikipedia"), espn = join(ROOT, "data/espn"), out = "public", seasons = ["2025-26", "2026-27"], now = new Date().toISOString(), mutate, zones = loadZones } = {}) {
+export function build({ input = "data/openfootball", wikipedia = join(ROOT, "data/wikipedia"), espn = join(ROOT, "data/espn"), bzzoiro = join(ROOT, "data/bzzoiro"), bzzoiroGoals = join(ROOT, "data/bzzoiro/goals"), out = "public", seasons = ["2025-26", "2026-27"], now = new Date().toISOString(), mutate, zones = loadZones } = {}) {
   const files = new Map();
   const meta = { version: 1, generatedAt: now, sources: [OPENFOOTBALL], leagues: {} };
   // a game more than three days before the build with no result: its source has stalled (see api:check)
@@ -154,14 +187,17 @@ export function build({ input = "data/openfootball", wikipedia = join(ROOT, "dat
   const competitions = [];
   const problems = [];
   const current = new Map();  // league id -> its latest season's matches and team names, for today.json
+  const goalsBySeason = new Map();  // season -> every competition's goals, for api/v1/goals/<season>.json (goals.mjs)
+  const ours = new Set();  // "<season>/<competition>" we have matches of our own for; ESPN's games for the rest are indexed as saved
   const names = zoneNames();
   let usedWikipedia = false;
   for (const league of leagues()) {
     const have = [];
-    for (const season of seasons) {
-      const path = join(input, season, `${league.openfootball}.json`);
-      if (!existsSync(path)) continue;
-      const parsed = parseSeason(JSON.parse(readFileSync(path, "utf8")), league.id);
+    for (const { season, path, source } of seasonFiles(league, { input, bzzoiro, seasons })) {
+      ours.add(`${season}/${league.id}`);
+      const raw = JSON.parse(readFileSync(path, "utf8"));
+      const parsed = parseSeason(raw, league.id, source);
+      if (source === "bzzoiro" && !meta.sources.includes(BZZOIRO)) meta.sources.push(BZZOIRO);
       parsed.matches = applyCorrections(parsed.matches, loadCorrections(season, league.id));
       // Wikipedia's grid scores the games openfootball has not got to yet; it never overwrites a score openfootball has (wikipedia.mjs).
       const page = join(wikipedia, season, `${league.id}.json`);
@@ -186,16 +222,18 @@ export function build({ input = "data/openfootball", wikipedia = join(ROOT, "dat
       for (const m of parsed.matches) m.kickoff = kickoff(m.date, m.time, league.tz);
       // games openfootball has no time for yet take ESPN's (fetch-kickoffs.mjs); a time we have is kept
       parsed.matches = fillKickoffs(parsed.matches, savedKickoffs(join(espn, "kickoffs.json"), league.id), league.tz);
-      const zoning = zones(season, league.id);
+      // ours (data/api/zones.json) first; else the bands Bzzoiro publishes for the competition (fetch-bzzoiro.mjs; Brazil, Turkey, Chile)
+      const zoning = zones(season, league.id) ?? (raw.zones?.length
+        ? { zones: raw.zones.map((z) => ({ kind: z.key, label: z.label, from: z.from, to: z.to })), note: "The places as Bzzoiro publishes them for this competition." } : null);
       current.set(league.id, { matches: parsed.matches, teams: parsed.teams });
       const finished = parsed.matches.filter((m) => m.status === "finished");
       const postponed = loadPostponed(season, league.id);
       const base = `api/v1/${league.id}/${season}`;
       files.set(`${base}/matches.json`, { competition: league.id, season, matches: parsed.matches });
       files.set(`${base}/table.json`, { competition: league.id, season, table, adjustments,
-        zones: zoning ? { zones: zoning.zones.map((z) => ({ kind: z.kind, label: names[z.kind], from: z.from, to: z.to })), note: zoning.note } : null });
+        zones: zoning ? { zones: zoning.zones.map((z) => ({ kind: z.kind, label: names[z.kind] ?? z.label, from: z.from, to: z.to })), note: zoning.note } : null });
       files.set(`${base}/teams.json`, { competition: league.id, season, teams: parsed.teams });
-      const leaders = leadersFile(stats, parsed.teams);
+      const leaders = leadersFile(stats, parsed.teams) ?? bzzoiroLeaders(raw.leaders, parsed.teams);
       if (leaders) files.set(`${base}/leaders.json`, { competition: league.id, season, ...leaders });
       const squads = playersFile(join(espn, season, league.id, "squads"), parsed.teams);
       if (squads) files.set(`${base}/players.json`, { competition: league.id, season, ...squads });
@@ -207,6 +245,12 @@ export function build({ input = "data/openfootball", wikipedia = join(ROOT, "dat
       // each player's season from the same games (players.mjs; the goal, 2026-11-28): the player pages and the assist and xG leaders
       if (games?.files.size) files.set(`${base}/player-season.json`, { competition: league.id, season, games: games.files.size,
         players: seasonByPlayer(games.files, parsed.matches, parsed.teams) });
+      // every goal of the season in one file, newest first (goals.mjs; the goal, 2026-12-05): the app's "when did X last score?"
+      if (games?.files.size) {
+        const index = goalsIndex(games.files, parsed.matches);
+        files.set(`${base}/goals.json`, { competition: league.id, season, games: games.files.size, ...index });
+        goalsBySeason.set(season, [...(goalsBySeason.get(season) ?? []), ...index.goals.map((g) => ({ competition: league.id, ...g }))]);
+      }
       // How far the source has got: the app says "results up to <date>" rather than pretending a stale table is live.
       meta.leagues[league.id] ??= {};
       meta.leagues[league.id][season] = { finished: finished.length, scheduled: parsed.matches.length - finished.length,
@@ -223,6 +267,7 @@ export function build({ input = "data/openfootball", wikipedia = join(ROOT, "dat
   const hide = hiddenCountries();
   meta.tournaments = {};
   for (const t of tournaments()) {
+    ours.add(`${t.season}/${t.id}`);
     const path = join(wikipedia, t.season, `${t.id}.json`);
     if (!existsSync(path)) continue;
     const saved = JSON.parse(readFileSync(path, "utf8"));
@@ -251,6 +296,11 @@ export function build({ input = "data/openfootball", wikipedia = join(ROOT, "dat
     const detail = gameFiles(join(espn, t.season, t.id), matches, teams, [], hidden);
     for (const [name, body] of detail?.files ?? []) files.set(`${base}/games/${name}.json`, { competition: t.id, season: t.season, ...body });
     if (detail?.files.size) files.set(`${base}/games.json`, { competition: t.id, season: t.season, games: [...detail.files.keys()].sort() });
+    if (detail?.files.size) {
+      const index = goalsIndex(detail.files, matches);
+      files.set(`${base}/goals.json`, { competition: t.id, season: t.season, games: detail.files.size, ...index });
+      goalsBySeason.set(t.season, [...(goalsBySeason.get(t.season) ?? []), ...index.goals.map((g) => ({ competition: t.id, ...g }))]);
+    }
     current.set(t.id, { matches, teams });  // today.json carries the cups' and internationals' games too, under the tournament's id
     const finished = matches.filter((m) => m.status === "finished");
     meta.tournaments[t.id] = { [t.season]: { finished: finished.length, scheduled: matches.length - finished.length,
@@ -264,6 +314,32 @@ export function build({ input = "data/openfootball", wikipedia = join(ROOT, "dat
   files.set("api/v1/tournaments.json", { tournaments: served });
   if (usedWikipedia) meta.sources.push(WIKIPEDIA);
   if (problems.length) throw new Error(`validation failed, nothing written:\n${problems.slice(0, 20).join("\n")}`);
+  // Goals of the games we have no matches of our own for (Session C's finding, 2026-12-05: gameFiles keeps a game only when it pairs with
+  // one of ours, so the Saudi league, the Coppa Italia, internationals and the seasons before 2025-26 would never be indexed): every other
+  // <season>/<competition> folder fetch-espn.mjs saved is indexed as it is. Only goals.json is written for these: the site shows none of them.
+  const hiddenTeams = new Set([...[...hide].map((code) => nationNames()[code]).filter(Boolean), ...espnOnlyHidden()].map(teamId));
+  for (const season of existsSync(espn) ? readdirSync(espn).sort() : []) {
+    if (!statSync(join(espn, season)).isDirectory()) continue;
+    for (const comp of readdirSync(join(espn, season)).sort()) {
+      if (ours.has(`${season}/${comp}`) || !statSync(join(espn, season, comp)).isDirectory()) continue;
+      const index = goalsFromSaved(savedGames(join(espn, season, comp)), hiddenTeams);
+      if (!index.games) continue;
+      files.set(`api/v1/${comp}/${season}/goals.json`, { competition: comp, season, games: index.games, goals: index.goals, short: index.short, over: index.over });
+      goalsBySeason.set(season, [...(goalsBySeason.get(season) ?? []), ...index.goals.map((g) => ({ competition: comp, ...g }))]);
+    }
+  }
+  // Bzzoiro's goals (fetch-bzzoiro-goals.mjs; 2026-12-06) take the place of ESPN's for each competition and season they cover: ESPN's terms
+  // do not allow public display, Bzzoiro's licence does, and its goals add up to the score
+  for (const [season, comps] of goalsFromBzzoiro(bzzoiroGoals)) {
+    for (const [comp, { games, goals }] of comps) {
+      files.set(`api/v1/${comp}/${season}/goals.json`, { competition: comp, season, source: "bzzoiro", games, goals });
+      goalsBySeason.set(season, [...(goalsBySeason.get(season) ?? []).filter((g) => g.competition !== comp), ...goals.map((g) => ({ competition: comp, ...g }))]);
+    }
+  }
+  // one file per season with every competition's goals, newest first: a phone keeps a few of these and answers with no network
+  for (const [season, goals] of goalsBySeason) {
+    files.set(`api/v1/goals/${season}.json`, { season, goals: goals.sort((x, y) => y.date.localeCompare(x.date) || y.game.localeCompare(x.game)) });
+  }
   files.set("api/v1/competitions.json", { competitions });
   // today.json: every league's and tournament's games from yesterday to three days ahead, with names, so a widget reads one small file
   const day0 = Date.parse(`${now.slice(0, 10)}T00:00:00Z`);
