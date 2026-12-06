@@ -15,7 +15,7 @@ import { computeTable } from "./table.mjs";
 import { teamId } from "./teams.mjs";
 import { teamCalendars } from "./calendar.mjs";
 import { goalsFromSaved, goalsIndex } from "./goals.mjs";
-import { goalsFromBzzoiro } from "./fetch-bzzoiro-goals.mjs";
+import { assistsLeaders, goalsFromBzzoiro } from "./fetch-bzzoiro-goals.mjs";
 import { seasonByPlayer } from "./players.mjs";
 import { applyResults, parseNames, parseResults } from "./wikipedia.mjs";
 import { parseLeaders } from "./leaders.mjs";
@@ -333,6 +333,14 @@ export function build({ input = "data/openfootball", wikipedia = join(ROOT, "dat
   for (const [season, comps] of goalsFromBzzoiro(bzzoiroGoals)) {
     for (const [comp, { games, goals }] of comps) {
       files.set(`api/v1/${comp}/${season}/goals.json`, { competition: comp, season, source: "bzzoiro", games, goals });
+      // the season's assists beside its scorers and clean sheets (2026-12-06), from the same goals
+      const names = files.get(`api/v1/${comp}/${season}/teams.json`)?.teams ?? {};
+      const assists = assistsLeaders(goals, names);
+      if (assists) {
+        const path = `api/v1/${comp}/${season}/leaders.json`;
+        const had = files.get(path) ?? { competition: comp, season, source: BZZOIRO, goals: null, cleanSheets: null };
+        files.set(path, { ...had, assists: { source: BZZOIRO, ...assists } });
+      }
       goalsBySeason.set(season, [...(goalsBySeason.get(season) ?? []).filter((g) => g.competition !== comp), ...goals.map((g) => ({ competition: comp, ...g }))]);
     }
   }
