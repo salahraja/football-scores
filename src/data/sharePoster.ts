@@ -1,5 +1,5 @@
 // The share poster: a result as a Stories-size image in the homepage poster's look (Barlow Condensed in capitals, the score in the
-// poster's red, the two clubs' colours washed over the slate), for the phone's share sheet. Text and colour only: no crests or logos,
+// poster's red, on the slate; no club colours since 2026-12-05, as on the homepage), for the phone's share sheet. Text and colour only: no crests or logos,
 // which are the clubs' marks, not ours. posterLayout is plain data so it can be tested; drawPoster paints it on a canvas.
 export const POSTER = { width: 1080, height: 1920 } as const;
 const MARGIN = 80;
@@ -7,7 +7,7 @@ const SLATE = "#6f7e98", INK = "#1b1c20", RED = "#c4302a";
 const DISPLAY = '"Barlow Condensed", "Arial Narrow", sans-serif';
 const SANS = '"Instrument Sans", system-ui, -apple-system, sans-serif';
 
-export interface PosterGame { league: string; home: string; away: string; score: [number, number] | null; meta: string; homeColour: string | null; awayColour: string | null }
+export interface PosterGame { league: string; home: string; away: string; score: [number, number] | null; meta: string }
 export type PosterOp =
   | { kind: "rect"; x: number; y: number; w: number; h: number; colour: string; alpha: number }
   | { kind: "text"; text: string; x: number; y: number; size: number; font: string; colour: string; alpha: number };
@@ -24,9 +24,6 @@ export function posterLayout(g: PosterGame, measure: Measure): PosterOp[] {
     return { kind: "text", text: t, x: W / 2, y, size, font: `${opts.weight ?? 800} ${size}px ${family}`, colour, alpha: opts.alpha ?? 1 };
   };
   const ops: PosterOp[] = [{ kind: "rect", x: 0, y: 0, w: W, h: H, colour: SLATE, alpha: 1 }];
-  // as on the homepage, each club's colour over its own half, at the poster's share (--club-share: 32%)
-  if (g.homeColour) ops.push({ kind: "rect", x: 0, y: 0, w: W, h: H / 2, colour: g.homeColour, alpha: 0.32 });
-  if (g.awayColour) ops.push({ kind: "rect", x: 0, y: H / 2, w: W, h: H / 2, colour: g.awayColour, alpha: 0.32 });
   ops.push(
     text(g.league.toUpperCase(), 360, 210, RED),
     text(g.home.toUpperCase(), 820, 170, INK),
