@@ -15,7 +15,7 @@ import { computeTable } from "./table.mjs";
 import { teamId } from "./teams.mjs";
 import { teamCalendars } from "./calendar.mjs";
 import { goalsFromSaved, goalsIndex } from "./goals.mjs";
-import { assistsLeaders, goalsFromBzzoiro } from "./fetch-bzzoiro-goals.mjs";
+import { assistsLeaders, bzzoiroFinished, goalsFromBzzoiro } from "./fetch-bzzoiro-goals.mjs";
 import { seasonByPlayer } from "./players.mjs";
 import { applyResults, parseNames, parseResults } from "./wikipedia.mjs";
 import { parseLeaders } from "./leaders.mjs";
@@ -330,16 +330,22 @@ export function build({ input = "data/openfootball", wikipedia = join(ROOT, "dat
   }
   // Bzzoiro's goals (fetch-bzzoiro-goals.mjs; 2026-12-06) take the place of ESPN's for each competition and season they cover: ESPN's terms
   // do not allow public display, Bzzoiro's licence does, and its goals add up to the score
+  const finished = bzzoiroFinished(bzzoiroGoals);
   for (const [season, comps] of goalsFromBzzoiro(bzzoiroGoals)) {
     for (const [comp, { games, goals }] of comps) {
       files.set(`api/v1/${comp}/${season}/goals.json`, { competition: comp, season, source: "bzzoiro", games, goals });
       // the season's assists beside its scorers and clean sheets (2026-12-06), from the same goals
       const names = files.get(`api/v1/${comp}/${season}/teams.json`)?.teams ?? {};
-      const assists = assistsLeaders(goals, names);
-      if (assists) {
+      // only when every finished game of the season is read (2026-12-06: a build reads 150 games, newest first, so a season fills in
+      // over several builds, and a part-read season's list was a third of FotMob's); until then, how far the reading has got
+      const all = finished.get(comp);
+      const short = all && all.season === season && games < all.finished;
+      const assists = short ? null : assistsLeaders(goals, names);
+      if (assists || short) {
         const path = `api/v1/${comp}/${season}/leaders.json`;
         const had = files.get(path) ?? { competition: comp, season, source: BZZOIRO, goals: null, cleanSheets: null };
-        files.set(path, { ...had, assists: { source: BZZOIRO, ...assists } });
+        files.set(path, { ...had, assists: short ? { source: BZZOIRO, incomplete: true, games, of: all.finished, rows: [] }
+          : { source: BZZOIRO, ...assists } });
       }
       goalsBySeason.set(season, [...(goalsBySeason.get(season) ?? []).filter((g) => g.competition !== comp), ...goals.map((g) => ({ competition: comp, ...g }))]);
     }
