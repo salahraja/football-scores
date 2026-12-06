@@ -76,8 +76,12 @@ describe("fetching the seasons", () => {
       "https://sports.bzzoiro.com/api/v2/leagues/9/",
       "https://sports.bzzoiro.com/api/v2/events/?league_id=9&season_id=90&limit=200",
       "https://sports.bzzoiro.com/api/v2/events/?league_id=9&season_id=90&limit=200&offset=200",
+      "https://sports.bzzoiro.com/api/v2/leagues/9/standings/?season_id=90",
+      "https://sports.bzzoiro.com/api/v2/leagues/9/top/scorers/?season_id=90&limit=20",
       "https://sports.bzzoiro.com/api/v2/leagues/11/",
-      "https://sports.bzzoiro.com/api/v2/events/?league_id=11&season_id=110&limit=200"]);
+      "https://sports.bzzoiro.com/api/v2/events/?league_id=11&season_id=110&limit=200",
+      "https://sports.bzzoiro.com/api/v2/leagues/11/standings/?season_id=110",
+      "https://sports.bzzoiro.com/api/v2/leagues/11/top/scorers/?season_id=110&limit=20"]);
     expect(asked.every((a) => a.auth === "Token SECRET-TOKEN")).toBe(true);
     expect(report).toEqual({ saved: ["br-1 2026 (2 games)", "tr-1 2026-27 (1 games)"], failed: [] });
     const br = JSON.parse(readFileSync(join(out, "2026", "br-1.json"), "utf8"));
@@ -193,5 +197,50 @@ describe("SportScore's names for the new leagues' clubs", () => {
     expect(browser("english-premier-league")("Everton")).toBe("everton");
     expect(browser(null)("Everton")).toBe("everton");
     expect(teamId("Everton CD")).toBe("everton");
+  });
+});
+
+// Table zones and top scorers for the three (overnight queue, 2026-12-06), from Bzzoiro too: its standings carry the bands ("zones": key,
+// label, type, from, to) as each competition publishes them, and /top/scorers/ the season's scorers. Saved with the season; the build uses
+// them where data/api/zones.json and Wikipedia have nothing for the league.
+describe("zones and top scorers from Bzzoiro", () => {
+  const zones = [{ key: "lib", label: "Copa Libertadores", type: "qualification", from: 1, to: 4 }, { key: "rel", label: "Relegation", type: "relegation", from: 17, to: 20 }];
+  const scorers = { stat: "scorers", leaders: [{ rank: 1, player_id: 7, player_name: "Pedro Guilherme", team_name: "Flamengo", value: 21, matches: 30 },
+    { rank: 2, player_id: 8, player_name: "Kaio Jorge", team_name: "Cruzeiro", value: 18, matches: 31 }] };
+
+  it("are fetched with the season, two requests a league, and saved in its file", async () => {
+    const out = fresh();
+    const asked: string[] = [];
+    const fetchFn = async (url: string) => {
+      asked.push(url);
+      if (url.endsWith("/leagues/9/")) return ok({ id: 9, name: "Brasileirão Serie A", current_season: { id: 90, name: "2026", start_date: "2026-01-28", end_date: "2026-12-06" } }) as never;
+      if (url.includes("/events/")) return ok({ next: null, results: [event(1, "Flamengo", "Palmeiras", "2026-11-29T19:00:00Z", { status: "finished", home_score: 2, away_score: 1 })] }) as never;
+      if (url.includes("/standings/")) return ok({ league_id: 9, grouped: false, standings: [], zones }) as never;
+      if (url.includes("/top/scorers/")) return ok(scorers) as never;
+      return { ok: false, status: 404, json: async () => ({}) } as never;
+    };
+    await fetchBzzoiroSeasons({ out, token: "T", leagues: [brazil], fetchFn, wait: async () => {}, now: new Date("2026-12-06T06:00:00Z") } as never);
+    expect(asked.slice(-2)).toEqual(["https://sports.bzzoiro.com/api/v2/leagues/9/standings/?season_id=90", "https://sports.bzzoiro.com/api/v2/leagues/9/top/scorers/?season_id=90&limit=20"]);
+    const saved = JSON.parse(readFileSync(join(out, "2026", "br-1.json"), "utf8"));
+    expect(saved.zones).toEqual(zones);
+    expect(saved.leaders).toEqual({ asOf: "2026-12-06", rows: [{ rank: 1, player: "Pedro Guilherme", club: "Flamengo", value: 21 }, { rank: 2, player: "Kaio Jorge", club: "Cruzeiro", value: 18 }] });
+  });
+
+  it("the build gives the table its zones and the season its leaders.json, with our club ids", () => {
+    const bzz = fresh(), out = fresh();
+    mkdirSync(join(bzz, "2026"), { recursive: true });
+    const season = toSeason([event(1, "Flamengo", "Cruzeiro", "2026-11-29T19:00:00Z", { status: "finished", home_score: 2, away_score: 1 })], brazil, "Brasileirão Serie A");
+    writeFileSync(join(bzz, "2026", "br-1.json"), JSON.stringify({ ...season, zones,
+      leaders: { asOf: "2026-12-06", rows: [{ rank: 1, player: "Pedro Guilherme", club: "Flamengo", value: 21 }, { rank: 2, player: "Somebody", club: "Nowhere FC", value: 3 }] } }));
+    build({ input: "tests/fixtures/openfootball", wikipedia: fresh(), espn: fresh(), bzzoiro: bzz, out, seasons: ["2025-26"], now: "2026-12-06T12:00:00Z" });
+    const api = join(out, "api/v1");
+    const table = JSON.parse(readFileSync(join(api, "br-1/2026/table.json"), "utf8"));
+    expect(table.zones.zones).toEqual([{ kind: "lib", label: "Copa Libertadores", from: 1, to: 4 }, { kind: "rel", label: "Relegation", from: 17, to: 20 }]);
+    expect(table.zones.note).toMatch(/Bzzoiro/);
+    const leaders = JSON.parse(readFileSync(join(api, "br-1/2026/leaders.json"), "utf8"));
+    expect(leaders.source.name).toBe("Bzzoiro");
+    expect(leaders.goals.rows).toEqual([{ rank: 1, player: "Pedro Guilherme", club: "Flamengo", team: "flamengo", value: 21 },
+      { rank: 2, player: "Somebody", club: "Nowhere FC", team: null, value: 3 }]);
+    expect(leaders.cleanSheets).toBeNull();
   });
 });

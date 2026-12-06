@@ -122,6 +122,7 @@ h2 { font: 800 1.9rem/1 var(--display); text-transform: uppercase; margin: 0 0 0
 .standings td.pos { font: 800 1.15rem var(--display); opacity: 0.6; text-align: left; }
 .leaders .club { display: block; color: var(--muted); font-size: 0.8125rem; } .leaders tbody th { overflow-wrap: anywhere; }
 /* zones: a bar on the position (decorative: the legend and a hidden label say the same in words) */
+[data-zone] { --zone: #8a94a6; }  /* a band named by its competition (Bzzoiro's, e.g. a Copa Libertadores place) that has no colour of ours */
 [data-zone="cl"] { --zone: #2563c9; } [data-zone="clq"] { --zone: #7aa2e3; } [data-zone="el"] { --zone: #d9771f; }
 [data-zone="elq"] { --zone: #eaa765; } [data-zone="eclq"] { --zone: #2e9a5f; } [data-zone="ecl_po"] { --zone: #7cc49b; }
 [data-zone="promo"] { --zone: #2e9a5f; } [data-zone="promo_po"] { --zone: #7cc49b; } [data-zone="rel_po"] { --zone: #e0a526; }
