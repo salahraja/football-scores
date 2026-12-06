@@ -22,6 +22,20 @@ import { groupTables, nation, pageGames } from "./tournament.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const OPENFOOTBALL = { name: "openfootball", url: "https://github.com/openfootball/football.json", licence: "CC0-1.0" };
+// Brazil, Turkey and Chile (2026-12-05): openfootball does not keep them; fetch-bzzoiro.mjs saves their seasons from Bzzoiro, whose licence
+// (v4.0) allows showing the data in our own site and app
+const BZZOIRO = { name: "Bzzoiro", url: "https://sports.bzzoiro.com/", licence: "Bzzoiro API Data Licence v4.0" };
+
+/** A league's seasons on file, oldest first: openfootball's from `seasons`, or, for a league with a Bzzoiro id, every season fetch-bzzoiro
+ *  saved for it ("2026", "2026-27"), whichever way the league names its seasons. */
+function seasonFiles(league, { input, bzzoiro, seasons }) {
+  if (league.bzzoiro) {
+    if (!existsSync(bzzoiro)) return [];
+    return readdirSync(bzzoiro).filter((s) => /^\d{4}(-\d{2})?$/.test(s) && existsSync(join(bzzoiro, s, `${league.id}.json`))).sort()
+      .map((season) => ({ season, path: join(bzzoiro, season, `${league.id}.json`), source: "bzzoiro" }));
+  }
+  return seasons.map((season) => ({ season, path: join(input, season, `${league.openfootball}.json`), source: "openfootball" })).filter((f) => existsSync(f.path));
+}
 const WIKIPEDIA = { name: "Wikipedia", url: "https://en.wikipedia.org/", licence: "CC-BY-SA-4.0" };
 const goal = (n) => Number.isInteger(n) && n >= 0 && n < 50;
 
@@ -155,7 +169,7 @@ export function latestByPlayer(files, matches, teams) {
 }
 
 /** Build everything in memory, check it, then write it all at once. Throws (writing nothing) when any season fails validation. */
-export function build({ input = "data/openfootball", wikipedia = join(ROOT, "data/wikipedia"), espn = join(ROOT, "data/espn"), out = "public", seasons = ["2025-26", "2026-27"], now = new Date().toISOString(), mutate, zones = loadZones } = {}) {
+export function build({ input = "data/openfootball", wikipedia = join(ROOT, "data/wikipedia"), espn = join(ROOT, "data/espn"), bzzoiro = join(ROOT, "data/bzzoiro"), out = "public", seasons = ["2025-26", "2026-27"], now = new Date().toISOString(), mutate, zones = loadZones } = {}) {
   const files = new Map();
   const meta = { version: 1, generatedAt: now, sources: [OPENFOOTBALL], leagues: {} };
   // a game more than three days before the build with no result: its source has stalled (see api:check)
@@ -169,11 +183,10 @@ export function build({ input = "data/openfootball", wikipedia = join(ROOT, "dat
   let usedWikipedia = false;
   for (const league of leagues()) {
     const have = [];
-    for (const season of seasons) {
-      const path = join(input, season, `${league.openfootball}.json`);
-      if (!existsSync(path)) continue;
+    for (const { season, path, source } of seasonFiles(league, { input, bzzoiro, seasons })) {
       ours.add(`${season}/${league.id}`);
-      const parsed = parseSeason(JSON.parse(readFileSync(path, "utf8")), league.id);
+      const parsed = parseSeason(JSON.parse(readFileSync(path, "utf8")), league.id, source);
+      if (source === "bzzoiro" && !meta.sources.includes(BZZOIRO)) meta.sources.push(BZZOIRO);
       parsed.matches = applyCorrections(parsed.matches, loadCorrections(season, league.id));
       // Wikipedia's grid scores the games openfootball has not got to yet; it never overwrites a score openfootball has (wikipedia.mjs).
       const page = join(wikipedia, season, `${league.id}.json`);

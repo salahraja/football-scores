@@ -216,6 +216,18 @@ shape (a faded "?–?") with a **Show score** button under it.
   for its league list, then one per league over the whole window (its events list takes a date range); leagues are matched by country
   and name, and one it does not have is named in the build log. Only the events list is read (no odds, no predictions). The token is sent
   only in the Authorization header and never written anywhere.
+- **Brazil's Série A, Turkey's Süper Lig and Chile's Liga de Primera** (`br-1`, `tr-1`, `cl-1`; Salah, 2026-12-05: "Add that and
+  Chile"): openfootball has no Chile, no Turkey 2026-27 and a Brazil months behind, so their games come from Bzzoiro
+  (sports.bzzoiro.com; its API Data Licence v4.0 allows showing the data in our own site and app, not re-serving it raw).
+  `scripts/api/fetch-bzzoiro.mjs` (needs `BZZOIRO_TOKEN`) asks each league for its current season, then that season's games page by page,
+  and saves them in openfootball's shape under `data/bzzoiro/<season>/<league>.json`: git-ignored, kept in Netlify's build cache with
+  `data/espn`. `build.mjs` reads them like openfootball files (`source: "bzzoiro"`, credited on the pages and in meta.json). A season is
+  named by its years: `2026` for Brazil and Chile (calendar-year seasons), `2026-27` for Turkey; `competitions.json` lists each league's own
+  seasons and `current`. The kick-off comes with each game, in the league's own clock. Clubs: every Bzzoiro and SportScore name of the three
+  leagues was checked against our ids on 2026-12-06 (state suffixes such as "Botafogo - RJ" and a few spellings are aliases); Brazil's
+  Vitória is "Vitória - BA" (`vitoria-ba`), since "Vitória" is Portugal's Vitória de Guimarães here, and Chile's "Everton CD" is Everton de
+  Viña del Mar only on Chile's pages (leagues.json `liveAliases`), never the Premier League's Everton. Not yet for these three: table zones,
+  top scorers (no Wikipedia page read), squads and game detail (no ESPN).
 - **Game detail (lineups, timeline, shots, touch zones):** ESPN's football feeds, read by `scripts/api/fetch-espn.mjs` and reduced
   to our own small summary by `scripts/api/espn.mjs`. **Salah's decision, 25 November 2026: use them while golboard has no customers.**
   ESPN's terms (Disney's Terms of Use) allow personal, non-commercial use only and forbid automated access and public display without
