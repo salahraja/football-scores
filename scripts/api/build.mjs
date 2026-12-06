@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { SITE, hiddenCountries, leagues, tournaments, loadAdjustments, loadCorrections, loadPostponed, loadZones, zoneNames } from "./config.mjs";
 import { kickoff } from "./time.mjs";
+import { fillKickoffs, savedKickoffs } from "./fetch-kickoffs.mjs";
 import { applyCorrections, parseSeason } from "./openfootball.mjs";
 import { computeTable } from "./table.mjs";
 import { teamId } from "./teams.mjs";
@@ -183,6 +184,8 @@ export function build({ input = "data/openfootball", wikipedia = join(ROOT, "dat
       const adjustments = loadAdjustments(season, league.id);
       const table = computeTable(parsed.matches, league, adjustments);
       for (const m of parsed.matches) m.kickoff = kickoff(m.date, m.time, league.tz);
+      // games openfootball has no time for yet take ESPN's (fetch-kickoffs.mjs); a time we have is kept
+      parsed.matches = fillKickoffs(parsed.matches, savedKickoffs(join(espn, "kickoffs.json"), league.id), league.tz);
       const zoning = zones(season, league.id);
       current.set(league.id, { matches: parsed.matches, teams: parsed.teams });
       const finished = parsed.matches.filter((m) => m.status === "finished");

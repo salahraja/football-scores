@@ -201,6 +201,19 @@ shape (a faded "?–?") with a **Show score** button under it.
   Liga's 11 rows equalled laliga.com's and the Bundesliga's top ten equalled bundesliga.com's (`tests/api-leaders.test.ts` holds the
   eight sections of that day). The pages trail the leagues by up to a few weeks (Primeira Liga's said 2 November), so each list shows its
   own "up to" date.
+- **Kick-off times not yet in openfootball** (2026-12-05: today.json had no time for any Serie A, La Liga, Bundesliga, Ligue 1 or
+  Primeira Liga game of the weekend, so the app could only say "Today"): `scripts/api/fetch-kickoffs.mjs` asks ESPN's scoreboard (the
+  same feed and terms as the game detail below) only for the league days around a date on which openfootball has a game with no time and
+  no score, from yesterday to ten days ahead, and keeps each answered day for 12 hours in `data/espn/kickoffs.json`, so a build asks only
+  what is new (about 60 league days on a first run, none on the next build). `build.mjs` then gives such a game ESPN's time in the league's
+  own clock and ESPN's day as its date (openfootball often dates a whole untimed matchday on the Saturday), so `kickoff` still starts with
+  `date` and `time`; the id stays. A time openfootball has is never replaced, and a played game is never touched. Checked on 2026-12-05:
+  every game of today.json had a kick-off (it had none for those five leagues).
+  **With a `BZZOIRO_TOKEN`** in the build's environment (a free token from sports.bzzoiro.com; Netlify's site settings, never the repo)
+  the same step asks Bzzoiro instead and ESPN not at all: its licence (v4.0) allows showing the data in our own app and site. One request
+  for its league list, then one per league over the whole window (its events list takes a date range); leagues are matched by country
+  and name, and one it does not have is named in the build log. Only the events list is read (no odds, no predictions). The token is sent
+  only in the Authorization header and never written anywhere.
 - **Game detail (lineups, timeline, shots, touch zones):** ESPN's football feeds, read by `scripts/api/fetch-espn.mjs` and reduced
   to our own small summary by `scripts/api/espn.mjs`. **Salah's decision, 25 November 2026: use them while golboard has no customers.**
   ESPN's terms (Disney's Terms of Use) allow personal, non-commercial use only and forbid automated access and public display without
