@@ -139,6 +139,26 @@ export function goalsFromBzzoiro(dir, leagues = allLeagues()) {
   return out;
 }
 
+/** A season's top 20 assist-makers from its goals (each goal's assistName; Bzzoiro names an assist on open-play goals only), most first,
+ *  ties sharing a rank and listed by name, with the club the goal counted for (`names`: our id -> the club's name). Null with none. */
+export function assistsLeaders(goals, names = {}) {
+  const by = new Map();
+  for (const g of goals) {
+    if (g.kind !== "goal" || !g.assistName) continue;
+    const key = `${g.assistName}|${g.team}`;
+    by.set(key, { player: g.assistName, team: g.team, value: (by.get(key)?.value ?? 0) + 1 });
+  }
+  if (!by.size) return null;
+  const sorted = [...by.values()].sort((a, b) => b.value - a.value || a.player.localeCompare(b.player));
+  const rows = [];
+  for (const [i, r] of sorted.entries()) {
+    if (i >= 20) break;
+    const rank = i > 0 && sorted[i - 1].value === r.value ? rows[i - 1].rank : i + 1;
+    rows.push({ rank, player: r.player, club: names[r.team] ?? r.team, team: r.team, value: r.value });
+  }
+  return { asOf: goals.reduce((d, g) => (g.date > d ? g.date : d), "") || null, rows };
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
   const i = process.argv.indexOf("--max");
