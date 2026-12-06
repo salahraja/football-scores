@@ -81,6 +81,96 @@ export async function fetchKickoffs({ out, days, fetchFn = fetch, wait = (ms) =>
   return report;
 }
 
+// ---- Bzzoiro (sports.bzzoiro.com) ----
+// Its API Data Licence (v4.0, 2026-10-01) allows displaying the data in our own applications and websites, which ESPN's terms do not, so
+// with a BZZOIRO_TOKEN in the build's environment the kick-offs come from Bzzoiro and ESPN is not asked. Its events list takes a date range,
+// so one request per league (and page) covers the whole window. The token goes only into the Authorization header: it is never written to
+// a file, a report or the log. Only the events list is used: no odds or predictions (golboard has no betting).
+const BZZOIRO = "https://sports.bzzoiro.com/api/v2";
+
+/** Which source the build's fetch step uses: Bzzoiro when a token is set, else ESPN. */
+export const kickoffSource = (env = process.env) => (env.BZZOIRO_TOKEN ? "bzzoiro" : "espn");
+
+const plain = (t) => String(t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+// other names a league goes by, where Bzzoiro's could differ from ours by more than spacing ("Liga Portugal Betclic")
+const ALSO = { "pt-1": ["Liga Portugal"], "en-2": ["EFL Championship"], "es-1": ["La Liga", "LaLiga EA Sports"], "de-1": ["1. Bundesliga"] };
+
+/** Bzzoiro's id for each of our leagues: same country, men's, and the name equal to ours (or another it goes by), else the shortest
+ *  name that contains it ("EFL Championship" for Championship, never "Premier League 2" for Premier League). Leagues not found are listed. */
+export function bzzoiroLeagues(theirs, ours = allLeagues()) {
+  const ids = {}, unmatched = [];
+  for (const l of ours) {
+    const names = [l.name, ...(ALSO[l.id] ?? [])].map(plain);
+    const pool = theirs.filter((t) => !t.is_women && plain(t.country) === plain(l.country));
+    const exact = pool.find((t) => names.includes(plain(t.name)));
+    const within = pool.filter((t) => names.some((n) => plain(t.name).includes(n))).sort((a, b) => plain(a.name).length - plain(b.name).length)[0];
+    const hit = exact ?? within;
+    if (hit) ids[l.id] = hit.id; else unmatched.push(l.id);
+  }
+  return { ids, unmatched };
+}
+
+/** Like fetchKickoffs, from Bzzoiro: the league list once, then each league's games from the first to the last of its asked days, page by
+ *  page. Saved in the same file, one entry per league ("<league> bzzoiro"), kept `fresh` long. Never throws. */
+export async function fetchKickoffsBzzoiro({ out, days, token, leagues = allLeagues(), fetchFn = fetch, wait = (ms) => new Promise((r) => setTimeout(r, ms)),
+  now = new Date(), fresh = 12 * 3_600_000 }) {
+  const report = { asked: 0, games: 0, failed: [], unmatched: [] };
+  if (!days.length || !token) return report;
+  const headers = { Authorization: `Token ${token}`, Accept: "application/json" };
+  let kept = {};
+  try { kept = JSON.parse(readFileSync(out, "utf8")).days ?? {}; } catch { /* first run */ }
+  const saved = Object.fromEntries(Object.entries(kept).filter(([, v]) => now.getTime() - Date.parse(v.at) < 7 * DAY));
+  const windows = {};
+  for (const d of days) {
+    const w = (windows[d.league] ??= { from: d.date, to: d.date });
+    if (d.date < w.from) w.from = d.date;
+    if (d.date > w.to) w.to = d.date;
+  }
+  const due = Object.keys(windows).filter((id) => !(saved[`${id} bzzoiro`] && now.getTime() - Date.parse(saved[`${id} bzzoiro`].at) < fresh));
+  if (!due.length) return report;
+  const get = async (url) => {
+    if (report.asked) await wait(400);
+    report.asked += 1;
+    const res = await fetchFn(url, { headers, signal: AbortSignal.timeout(20_000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  };
+  let ids;
+  try {
+    const list = await get(`${BZZOIRO}/leagues/?limit=200`);
+    const found = bzzoiroLeagues(list.results ?? [], leagues.filter((l) => windows[l.id]));
+    ids = found.ids;
+    report.unmatched = found.unmatched;
+  } catch (e) {
+    report.failed.push(`leagues (${e.message})`);
+    return report;
+  }
+  for (const league of due) {
+    if (!ids[league]) continue;
+    const w = windows[league];
+    const games = [];
+    try {
+      let url = `${BZZOIRO}/events/?league_id=${ids[league]}&date_from=${w.from}&date_to=${w.to}&limit=200`;
+      for (let pages = 0; url && pages < 10; pages++) {
+        const page = await get(url);
+        for (const e of page.results ?? []) {
+          if (!e.event_date || !e.home_team || !e.away_team) continue;
+          games.push({ bzzoiro: String(e.id), kickoff: e.event_date, home: e.home_team, away: e.away_team });
+        }
+        url = page.next ?? null;
+      }
+      saved[`${league} bzzoiro`] = { at: now.toISOString(), league, games };
+      report.games += games.length;
+    } catch (e) {
+      report.failed.push(`${league} (${e.message})`);
+    }
+  }
+  mkdirSync(dirname(out), { recursive: true });
+  writeFileSync(`${out}.tmp`, JSON.stringify({ fetchedAt: now.toISOString(), days: saved }, null, 1));
+  renameSync(`${out}.tmp`, out);
+  return report;
+}
+
 /** The local date and "HH:MM" of an instant in a time zone. */
 function local(iso, tz) {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit",
@@ -119,6 +209,12 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
   const i = process.argv.indexOf("--days");
   const days = untimed({ dir: join(root, "data/openfootball"), days: i > 0 ? Number(process.argv[i + 1]) : 10 });
-  const report = await fetchKickoffs({ out: join(root, "data/espn/kickoffs.json"), days });
-  console.log(`kickoffs: asked ${report.asked} league days, ${report.games} games${report.failed.length ? `; failed: ${report.failed.join(", ")}` : ""}`);
+  const out = join(root, "data/espn/kickoffs.json");
+  if (kickoffSource() === "bzzoiro") {
+    const report = await fetchKickoffsBzzoiro({ out, days, token: process.env.BZZOIRO_TOKEN });
+    console.log(`kickoffs (Bzzoiro): ${report.asked} requests, ${report.games} games${report.unmatched.length ? `; no Bzzoiro league for: ${report.unmatched.join(", ")}` : ""}${report.failed.length ? `; failed: ${report.failed.join(", ")}` : ""}`);
+  } else {
+    const report = await fetchKickoffs({ out, days });
+    console.log(`kickoffs (ESPN): asked ${report.asked} league days, ${report.games} games${report.failed.length ? `; failed: ${report.failed.join(", ")}` : ""}`);
+  }
 }

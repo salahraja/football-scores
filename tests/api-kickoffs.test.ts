@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { fetchKickoffs, fillKickoffs, savedKickoffs, untimed } from "../scripts/api/fetch-kickoffs.mjs";
+import { bzzoiroLeagues, fetchKickoffs, fetchKickoffsBzzoiro, fillKickoffs, kickoffSource, savedKickoffs, untimed } from "../scripts/api/fetch-kickoffs.mjs";
 
 // Kick-off times (Salah's app, 2026-12-05: today.json had no time for Serie A, La Liga, Bundesliga, Ligue 1 and Primeira Liga games,
 // so the app could only say "Today"). openfootball adds a matchday's times weeks late; ESPN's scoreboard has them as soon as the league
@@ -153,5 +153,78 @@ describe("the build", () => {
       } });
     const games = JSON.parse(readFileSync(join(out, "api/v1/it-1/2025-26/matches.json"), "utf8")).matches;
     expect(games.find((m: { id: string }) => m.id === "it-1:2025-08-23:genoa-lecce")).toMatchObject({ time: null, kickoff: null });
+  });
+});
+
+// Bzzoiro (sports.bzzoiro.com, 2026-12-05): its licence allows showing the data in our own app and site, unlike ESPN's terms, so with a
+// BZZOIRO_TOKEN in the build's environment the kick-offs come from it instead (one request per league for the whole window: its events
+// list takes a date range). The token is sent as "Authorization: Token ..." and is never written anywhere. League ids are Bzzoiro's own,
+// found by country and name at run time. Invented ids and clubs below.
+describe("kick-offs from Bzzoiro", () => {
+  const theirs = [
+    { id: 7, name: "Serie A", country: "Italy", is_women: false },
+    { id: 8, name: "Serie A Women", country: "Italy", is_women: true },
+    { id: 9, name: "Coppa Italia", country: "Italy", is_women: false },
+    { id: 11, name: "La Liga", country: "Spain", is_women: false },
+    { id: 12, name: "Liga Portugal Betclic", country: "Portugal", is_women: false },
+    { id: 13, name: "Premier League", country: "England", is_women: false },
+    { id: 14, name: "Premier League 2", country: "England", is_women: false },
+    { id: 15, name: "EFL Championship", country: "England", is_women: false },
+  ];
+  const ours = [{ id: "it-1", name: "Serie A", country: "Italy" }, { id: "es-1", name: "LaLiga", country: "Spain" },
+    { id: "pt-1", name: "Primeira Liga", country: "Portugal" }, { id: "en-1", name: "Premier League", country: "England" },
+    { id: "en-2", name: "Championship", country: "England" }, { id: "nl-1", name: "Eredivisie", country: "Netherlands" }];
+
+  it("finds each of our leagues among Bzzoiro's by country and name, men's only, the closest name first", () => {
+    expect(bzzoiroLeagues(theirs, ours)).toEqual({ ids: { "it-1": 7, "es-1": 11, "pt-1": 12, "en-1": 13, "en-2": 15 }, unmatched: ["nl-1"] });
+  });
+
+  it("asks for the league list once, then each league's games over the whole window, following the pages, and saves them as ESPN's are", async () => {
+    const out = join(fresh(), "kickoffs.json");
+    const asked: { url: string; auth: string }[] = [];
+    const fetchFn = async (url: string, init?: { headers?: Record<string, string> }) => {
+      asked.push({ url, auth: init?.headers?.Authorization ?? "" });
+      if (url.includes("/api/v2/leagues/")) return ok({ count: 1, next: null, results: theirs }) as never;
+      if (url.includes("offset=2")) return ok({ count: 3, next: null, results: [
+        { id: 503, league_id: 7, home_team: "Epsilon", away_team: "Zeta", event_date: "2026-12-07T19:45:00Z", status: "notstarted" }] }) as never;
+      return ok({ count: 3, next: "https://sports.bzzoiro.com/api/v2/events/?league_id=7&offset=2", results: [
+        { id: 501, league_id: 7, home_team: "Alpha FC", away_team: "Beta Calcio", event_date: "2026-12-06T17:00:00Z", status: "notstarted" },
+        { id: 502, league_id: 7, home_team: "Gamma", away_team: "Delta", event_date: "2026-12-06T14:00:00Z", status: "notstarted" }] }) as never;
+    };
+    const days = [{ league: "it-1", espn: "ita.1", date: "2026-12-04" }, { league: "it-1", espn: "ita.1", date: "2026-12-10" }];
+    const report = await fetchKickoffsBzzoiro({ out, days, token: "SECRET-TOKEN", leagues: ours, fetchFn, wait: async () => {}, now });
+    expect(asked.map((a) => a.url)).toEqual([
+      "https://sports.bzzoiro.com/api/v2/leagues/?limit=200",
+      "https://sports.bzzoiro.com/api/v2/events/?league_id=7&date_from=2026-12-04&date_to=2026-12-10&limit=200",
+      "https://sports.bzzoiro.com/api/v2/events/?league_id=7&offset=2"]);
+    expect(asked.every((a) => a.auth === "Token SECRET-TOKEN")).toBe(true);
+    expect(savedKickoffs(out, "it-1")).toEqual([
+      { bzzoiro: "501", kickoff: "2026-12-06T17:00:00Z", home: "Alpha FC", away: "Beta Calcio" },
+      { bzzoiro: "502", kickoff: "2026-12-06T14:00:00Z", home: "Gamma", away: "Delta" },
+      { bzzoiro: "503", kickoff: "2026-12-07T19:45:00Z", home: "Epsilon", away: "Zeta" }]);
+    expect(report).toEqual({ asked: 3, games: 3, failed: [], unmatched: [] });
+    expect(readFileSync(out, "utf8")).not.toContain("SECRET-TOKEN");
+    expect(JSON.stringify(report)).not.toContain("SECRET-TOKEN");
+    // the build fills from these exactly as from ESPN's
+    const [m] = fillKickoffs([{ id: "a", date: "2026-12-05", time: null, kickoff: null, home: "alpha", away: "beta", status: "scheduled" }],
+      savedKickoffs(out, "it-1"), "Europe/Rome");
+    expect(m).toMatchObject({ date: "2026-12-06", time: "18:00", kickoff: "2026-12-06T18:00:00+01:00" });
+  });
+
+  it("a league Bzzoiro does not have is named, and a refused token fails every league without throwing", async () => {
+    const out = join(fresh(), "kickoffs.json");
+    const report = await fetchKickoffsBzzoiro({ out, days: [{ league: "nl-1", espn: "ned.1", date: "2026-12-06" }], token: "T", leagues: ours,
+      fetchFn: async (url: string) => (url.includes("/leagues/") ? ok({ next: null, results: theirs }) : ok({ next: null, results: [] })) as never,
+      wait: async () => {}, now });
+    expect(report.unmatched).toEqual(["nl-1"]);
+    const refused = await fetchKickoffsBzzoiro({ out, days: [{ league: "it-1", espn: "ita.1", date: "2026-12-06" }], token: "T", leagues: ours,
+      fetchFn: async () => ({ ok: false, status: 401, json: async () => ({ detail: "Invalid token." }) }) as never, wait: async () => {}, now });
+    expect(refused.failed).toEqual(["leagues (HTTP 401)"]);
+  });
+
+  it("the build's fetch step uses Bzzoiro when a token is set, else ESPN", () => {
+    expect(kickoffSource({ BZZOIRO_TOKEN: "x" })).toBe("bzzoiro");
+    expect(kickoffSource({})).toBe("espn");
+    expect(kickoffSource({ BZZOIRO_TOKEN: "" })).toBe("espn");
   });
 });
