@@ -246,3 +246,50 @@ describe("kick-offs from Bzzoiro", () => {
     expect(kickoffSource({ BZZOIRO_TOKEN: "" })).toBe("espn");
   });
 });
+
+// Wrong days on the site (2026-12-06): openfootball put the Premier League's Matchday 14 on Saturday 5 December at 15:00 (its placeholder),
+// while Everton v Fulham and Newcastle v Sunderland were live on the 6th and Tottenham v Arsenal kicked off on the 6th at 16:30 UTC
+// (Bzzoiro and SportScore agreed). The fill only gave a time to games without one, so these kept the wrong day. Bzzoiro's kick-off is now
+// the one shown for any game not yet played, matched by the two clubs and the round; ESPN's still fills only a missing time.
+describe("a game openfootball has on the wrong day", () => {
+  const placeholder = { id: "en-1:2026-12-05:tottenham-hotspur-arsenal", round: "Matchday 14", date: "2026-12-05", time: "15:00", home: "tottenham-hotspur", away: "arsenal",
+    kickoff: "2026-12-05T15:00:00+00:00", status: "scheduled", score: null };
+  const bzz = [{ bzzoiro: "9", kickoff: "2026-12-06T16:30:00Z", home: "Tottenham Hotspur", away: "Arsenal", round: 14 }];
+
+  it("takes Bzzoiro's day and time even where openfootball has a time; the id stays", () => {
+    const [m] = fillKickoffs([placeholder], bzz, "Europe/London");
+    expect(m).toMatchObject({ id: "en-1:2026-12-05:tottenham-hotspur-arsenal", date: "2026-12-06", time: "16:30", kickoff: "2026-12-06T16:30:00+00:00" });
+  });
+
+  it("finds a game moved further than three days by its round", () => {
+    const moved = [{ ...bzz[0], kickoff: "2026-12-10T19:45:00Z" }];
+    expect(fillKickoffs([placeholder], moved, "Europe/London")[0]).toMatchObject({ date: "2026-12-10", time: "19:45" });
+    // another round's meeting of the same clubs is not this game
+    const otherRound = [{ ...bzz[0], kickoff: "2027-03-14T16:30:00Z", round: 29 }];
+    expect(fillKickoffs([placeholder], otherRound, "Europe/London")[0]).toMatchObject({ date: "2026-12-05", time: "15:00" });
+  });
+
+  it("never touches a played game, and ESPN's time never replaces openfootball's", () => {
+    const played = { ...placeholder, status: "finished", score: { ft: [1, 1] } };
+    expect(fillKickoffs([played], bzz, "Europe/London")[0]).toEqual(played);
+    const espnOnly = [{ espn: "1", kickoff: "2026-12-06T16:30Z", home: "Tottenham Hotspur", away: "Arsenal" }];
+    expect(fillKickoffs([placeholder], espnOnly, "Europe/London")[0]).toMatchObject({ date: "2026-12-05", time: "15:00" });
+  });
+
+  it("with Bzzoiro the days asked about include every game not yet played, timed or not", () => {
+    const root = fresh();
+    mkdirSync(join(root, "2026-27"), { recursive: true });
+    writeFileSync(join(root, "2026-27", "en.1.json"), JSON.stringify({ matches: [{ date: "2026-12-05", time: "15:00", team1: "Tottenham Hotspur FC", team2: "Arsenal FC" }] }));
+    expect(untimed({ dir: root, leagues, now, days: 10 })).toEqual([]);
+    expect(untimed({ dir: root, leagues, now, days: 10, all: true }).map((d) => d.league)).toContain("en-1");
+  });
+
+  it("Bzzoiro's saved kick-offs keep the round", async () => {
+    const out = join(fresh(), "kickoffs.json");
+    const fetchFn = async (url: string) => (url.includes("/leagues/") ? ok({ next: null, results: [{ id: 1, name: "Premier League", country: "England" }] })
+      : ok({ next: null, results: [{ id: 9, league_id: 1, home_team: "Tottenham Hotspur", away_team: "Arsenal", event_date: "2026-12-06T16:30:00Z", round_number: 14 }] })) as never;
+    await fetchKickoffsBzzoiro({ out, days: [{ league: "en-1", espn: "eng.1", date: "2026-12-05" }], token: "T",
+      leagues: [{ id: "en-1", name: "Premier League", country: "England" }], fetchFn, wait: async () => {}, now });
+    expect(savedKickoffs(out, "en-1")).toEqual([{ bzzoiro: "9", kickoff: "2026-12-06T16:30:00Z", home: "Tottenham Hotspur", away: "Arsenal", round: 14 }]);
+  });
+});
