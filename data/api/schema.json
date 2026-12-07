@@ -337,6 +337,18 @@
           "properties": { "league": { "anyOf": [{ "$ref": "#/$defs/leagueId" }, { "$ref": "#/$defs/tournamentId" }] }, "homeName": { "type": "string" }, "awayName": { "type": "string" } } } }
       }
     },
+    "crests": {
+      "description": "Which Bzzoiro id is which of our clubs and leagues, so a reader can show a club's crest from https://sports.bzzoiro.com/img/team/<id>/ (Bzzoiro's licence, s.6: to identify teams). Ids only.",
+      "type": "object",
+      "required": ["source", "teams", "leagues"],
+      "additionalProperties": false,
+      "properties": {
+        "source": { "type": "object", "required": ["name", "url", "licence"], "additionalProperties": false, "properties": {
+          "name": { "const": "Bzzoiro" }, "url": { "type": "string", "pattern": "^https://" }, "licence": { "type": "string", "minLength": 1 } } },
+        "teams": { "type": "object", "propertyNames": { "$ref": "#/$defs/teamId" }, "additionalProperties": { "type": "integer", "minimum": 1 } },
+        "leagues": { "type": "object", "propertyNames": { "$ref": "#/$defs/leagueId" }, "additionalProperties": { "type": "integer", "minimum": 1 } }
+      }
+    },
     "news": {
       "description": "Football headlines from the publishers' own feeds (BBC Sport, The Guardian, ESPN), newest first, each with the clubs it mentions. A story is read at its link; only the headline, a short summary and a picture address are kept.",
       "type": "object",

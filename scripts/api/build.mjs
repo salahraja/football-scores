@@ -126,6 +126,29 @@ export function bzzoiroResults(dir, league, season) {
     .map((e) => ({ id: e.id, kickoff: e.event_date, home: rename(e.home_team), away: rename(e.away_team), ft: [e.home_score, e.away_score] }));
 }
 
+/** Which Bzzoiro id is which of our clubs and leagues, for api/v1/crests.json (Salah, 2026-12-06: real crests). The app shows each
+ *  club's crest from Bzzoiro's image address, which its licence (s.6) allows "to identify teams within your application"; we publish the
+ *  ids only (s.2, s.4). The club ids come from both sides of the games in `lists` (fetch-bzzoiro-goals.mjs's lists.json), named as
+ *  bzzoiroResults names them (the league's `names` first); a club not in `teams` (league id -> our team names) is left out. */
+export function crestIds(lists, leagues, teams) {
+  const out = { teams: {}, leagues: {} };
+  for (const league of leagues) {
+    if (league.bzzoiro) out.leagues[league.id] = league.bzzoiro;
+    const ours = teams.get(league.id) ?? {}, games = lists?.[league.id]?.games;
+    if (!Array.isArray(games)) continue;
+    const rename = (n) => league.names?.[n] ?? n;
+    for (const e of games) {
+      for (const [name, bz] of [[e.home_team, e.home_team_id], [e.away_team, e.away_team_id]]) {
+        if (!name || !Number.isInteger(bz)) continue;
+        const id = teamId(rename(name));
+        if (ours[id] && !(id in out.teams)) out.teams[id] = bz;
+      }
+    }
+  }
+  out.teams = Object.fromEntries(Object.entries(out.teams).sort((a, b) => a[0].localeCompare(b[0])));
+  return out;
+}
+
 /** The league games no source has scored yet take Bzzoiro's final score (Salah, 2026-12-06: "Our table standings are not accurate
  *  either": openfootball had nothing after 20 September and Wikipedia's grid is filled hours or days late, so five tables were a round
  *  or two behind). Bzzoiro's licence allows showing its data publicly; ESPN's terms do not. A score openfootball or a correction has is
@@ -404,6 +427,11 @@ export function build({ input = "data/openfootball", wikipedia = join(ROOT, "dat
     files.set(`api/v1/goals/${season}.json`, { season, goals: goals.sort((x, y) => y.date.localeCompare(x.date) || y.game.localeCompare(x.game)) });
   }
   files.set("api/v1/competitions.json", { competitions });
+  // each club's and league's Bzzoiro id, for the app's crests (crestIds); the ids only
+  let lists = {};
+  try { lists = JSON.parse(readFileSync(join(bzzoiroGoals, "lists.json"), "utf8")); } catch { /* no lists yet: leagues only */ }
+  const crests = crestIds(lists, leagues(), new Map([...current].map(([id, { teams }]) => [id, teams])));
+  files.set("api/v1/crests.json", { source: BZZOIRO, ...crests });
   // today.json: every league's and tournament's games from yesterday to three days ahead, with names, so a widget reads one small file
   const day0 = Date.parse(`${now.slice(0, 10)}T00:00:00Z`);
   const from = new Date(day0 - 86_400_000).toISOString().slice(0, 10), to = new Date(day0 + 3 * 86_400_000).toISOString().slice(0, 10);

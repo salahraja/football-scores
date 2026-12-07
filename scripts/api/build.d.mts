@@ -14,3 +14,8 @@ export function latestByPlayer(files: Map<string, any>, matches: Array<Record<st
 export function bzzoiroResults(dir: string, league: { id: string; names?: Record<string, string> }, season: string): Array<{ id: number; kickoff: string; home: string; away: string; ft: number[] }>;
 export function fillFromBzzoiro(matches: Array<Record<string, any>>, results: Array<{ kickoff: string; home: string; away: string; ft: number[] }>):
   { matches: Array<Record<string, any>>; filled: number; overruled: string[] };
+
+/** Which Bzzoiro id is which of our clubs and leagues, for api/v1/crests.json. */
+export function crestIds(lists: Record<string, { games?: Array<Record<string, unknown>> }> | null | undefined,
+  leagues: Array<{ id: string; bzzoiro?: number; names?: Record<string, string> }>,
+  teams: Map<string, Record<string, string>>): { teams: Record<string, number>; leagues: Record<string, number> };
