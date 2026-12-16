@@ -1,8 +1,19 @@
 {
   "_about": "Games put off or suspended, by match id, with why and a source. They are not counted as late results (meta overdue, npm run api:check). Remove an entry once the game is played.",
   "2026-27": {
-    "es-1": [
-      { "match": "es-1:2026-10-10:rayo-vallecano-athletic-bilbao", "why": "Suspended at 0-0 after objects were thrown onto the pitch; no new date announced as of 2026-11-04.", "source": "https://www.latribuna.hn/2026/10/10/suspende-juego-rayo-athletic/" }
+    "nl-1": [
+      {
+        "match": "nl-1:2026-12-06:ado-den-haag-excelsior",
+        "why": "Postponed on the day; ESPN lists it as postponed with no new date as of 2026-12-16.",
+        "source": "https://www.espn.com/soccer/match/_/gameId/401875529"
+      }
+    ],
+    "pt-1": [
+      {
+        "match": "pt-1:2026-11-08:estoril-praia-maritimo",
+        "why": "Put back from 8 November 2026; ESPN lists it for 4 January 2027 as of 2026-12-16.",
+        "source": "https://www.espn.com/soccer/match/_/gameId/401885400"
+      }
     ]
   }
 }
