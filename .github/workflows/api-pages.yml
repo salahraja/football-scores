@@ -34,8 +34,13 @@ jobs:
           path: data/espn
           key: espn-${{ github.run_id }}
           restore-keys: espn-
-      # openfootball and Wikipedia; a failed fetch keeps the committed copy, so a source outage never publishes an empty API
+      # openfootball and Wikipedia; a failed fetch keeps the committed copy, so a source outage never publishes an empty API.
+      # ESPN: the season's older games too, 300 a run until all are saved, then none (2026-12-16). The app reads this copy, and
+      # the minutes here are free; Netlify's are counted, so its build leaves the goals-only competitions out (netlify.toml).
       - run: npm run api
+        env:
+          ESPN_HISTORY: "2026-08-01"
+          ESPN_HISTORY_MAX: "300"
       - name: Say which leagues are late (does not stop the publish)
         run: node scripts/api/check-fresh.mjs || echo "::warning::some league results are more than three days late"
       - run: |

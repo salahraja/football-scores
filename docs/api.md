@@ -247,9 +247,15 @@ shape (a faded "?–?") with a **Show score** button under it.
   Juventus 4-0 Venezia the shots per side (13 and 13) and Venezia's expected goals (0.83) equal ESPN's own box score; the goals in the
   timeline equal the score in every game read. Eredivisie and Primeira Liga shots carry no expected goals.
   **The season's older games** (Salah, 2026-11-28, "Do both"): each build fetched only the last three days, so games before about
-  25 November had no game page. Netlify's build (only: `ESPN_HISTORY` in `netlify.toml`) now also walks the leagues back through the
-  season, about 20 days and at most 100 games a build at the same pace, remembering how far it got in `data/espn/history.json` (kept in
-  the build cache), until 1 August; after that it asks nothing more. About ten builds of five extra minutes each fill the season.
+  25 November had no game page. Both builds now also walk every competition back through the season (`ESPN_HISTORY`, the season's first day): one list of a
+  competition's games, then each game not saved yet, at most `ESPN_HISTORY_MAX` a run (100), remembering what is done in
+  `data/espn/history.json`; after that it asks nothing more. **Which build fetches what (2026-12-16):** Netlify's free plan has 300
+  build minutes a month and stops building when they run out, and the minutes of the Pages build are free. So the Pages build
+  (`api-pages.yml`: 300 games a run) fetches everything, the competitions kept for the goals index only among them, and the app
+  reads that copy first. Netlify's build sets `ESPN_GOALS_ONLY=off` (`netlify.toml`): it asks nothing about those competitions and
+  leaves their goals out of its index, since the site shows none of them. Before this, one Netlify build spent 5 of its 8 minutes
+  on 100 of their old games with 631 left, while the Pages copy had no older games at all and dated 37 games on the fixture's day.
+  A goals-only competition is saved from its summary alone (no plays): it has no game page to show shots on.
 - **A second witness:** a score Wikipedia's grid filled in that ESPN's game contradicts is not used; the game waits for openfootball
   and `meta.json` names it (`espn.overruled`). On 23 November 2026 the grid said Juventus 0-10 Venezia for a 4-0, and the table had
   counted it. On Netlify, whose builds keep no ESPN data between runs, the witness sees only the last three days, so that
