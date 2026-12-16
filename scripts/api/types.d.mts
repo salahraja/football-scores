@@ -3,7 +3,7 @@ export interface League { id: string; openfootball: string; name: string; countr
 export interface Score { ft: [number, number]; ht: [number, number] | null }
 export interface Match {
   id: string; round: string | null; stage: "league" | "playoffs" | "group"; date: string; time: string | null; home: string; away: string;
-  status: "finished" | "scheduled"; score: Score | null; source: string; correctionSource?: string; sourceUrl?: string;
+  status: "finished" | "scheduled"; score: Score | null; source: string; correctionSource?: string; sourceUrl?: string; movedFrom?: string;
 }
 /** A cup or international tournament (data/api/tournaments.json). */
 export interface TournamentPage { title: string; group?: string; name?: string; groups?: "headings"; division?: string; rounds?: "headings" }

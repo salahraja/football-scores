@@ -53,7 +53,8 @@ export function reduceMatch(summary, pages) {
     const r = summary.rosters?.find((x) => x.homeAway === s);
     return { name: c.team.displayName, score: Number(c.score), formation: r?.formation ?? null };
   };
-  const players = (summary.rosters ?? []).flatMap((r) => r.roster.map((p) => ({ id: String(p.athlete.id), name: p.athlete.displayName,
+  // a small friendly can come with roster entries but no `roster` (no lineup): no players, not an error (2026-12-05)
+  const players = (summary.rosters ?? []).flatMap((r) => (r.roster ?? []).map((p) => ({ id: String(p.athlete.id), name: p.athlete.displayName,
     side: r.homeAway, number: p.jersey ? Number(p.jersey) : null, position: p.position?.abbreviation ?? null, starter: Boolean(p.starter) })));
   const sideOfPlayer = new Map(players.map((p) => [p.id, p.side]));
   const other = { home: "away", away: "home" };

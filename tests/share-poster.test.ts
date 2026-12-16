@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { posterLayout, sharePoster, POSTER } from "../src/data/sharePoster";
 
 // The share poster: a result as a Stories-size image (1080 x 1920) in the homepage poster's look (Barlow Condensed, the red score, the
-// clubs' colours), shared through the phone's share sheet, or downloaded where there is none. Text and colour only: no crests or logos.
+// slate; no club colours since 2026-12-05, Salah: "I don't want to do team colors anymore"), shared through the phone's share sheet, or downloaded where there is none. Text and colour only: no crests or logos.
 const measure = (text: string, px: number) => text.length * px * 0.5; // a stand-in for canvas measureText: half an em per letter
-const game = { league: "Serie A", home: "Juventus", away: "Internazionale Milano", score: [2, 2] as [number, number], meta: "Full time", homeColour: "#111111", awayColour: "#0068a8" };
+const game = { league: "Serie A", home: "Juventus", away: "Internazionale Milano", score: [2, 2] as [number, number], meta: "Full time" };
 
 describe("posterLayout", () => {
   const ops = posterLayout(game, measure);
@@ -28,17 +28,14 @@ describe("posterLayout", () => {
     expect(away.size).toBeLessThan(home.size);
   });
 
-  it("paints the clubs' colours and nothing but text and colour (no images)", () => {
-    const fills = ops.filter((o) => o.kind === "rect").map((o) => o.colour);
-    expect(fills).toContain("#111111");
-    expect(fills).toContain("#0068a8");
+  it("paints the slate ground only, no club colours, and nothing but text and colour (no images)", () => {
+    expect(ops.filter((o) => o.kind === "rect").map((o) => o.colour)).toEqual(["#6f7e98"]);
     expect(ops.every((o) => o.kind === "text" || o.kind === "rect")).toBe(true);
   });
 
-  it("shows 'v' for a game not yet started, and leaves out a colour it does not know", () => {
-    const later = posterLayout({ ...game, score: null, homeColour: null, awayColour: null }, measure);
+  it("shows 'v' for a game not yet started", () => {
+    const later = posterLayout({ ...game, score: null }, measure);
     expect(later.some((o) => o.kind === "text" && o.text === "V")).toBe(true);
-    expect(later.filter((o) => o.kind === "rect")).toHaveLength(1); // the slate ground only
   });
 });
 

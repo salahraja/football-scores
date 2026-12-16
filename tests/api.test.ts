@@ -11,7 +11,8 @@ import { computeTable } from "../scripts/api/table.mjs";
 const fixture = (kind: string, code: string) => JSON.parse(readFileSync(`tests/fixtures/${kind}/2025-26/${code}.json`, "utf8"));
 
 describe("our own tables equal the official 2025-26 final tables", () => {
-  for (const league of leagues()) {
+  // the leagues with openfootball 2025-26 fixtures; Brazil, Turkey and Chile come from Bzzoiro (tests/api-bzzoiro-leagues.test.ts)
+  for (const league of leagues().filter((l) => l.openfootball)) {
     it(`${league.name}`, () => {
       const season = parseSeason(fixture("openfootball", league.openfootball), league.id);
       const matches = applyCorrections(season.matches, loadCorrections("2025-26", league.id));
@@ -29,7 +30,8 @@ describe("our own tables equal the official 2025-26 final tables", () => {
 });
 
 describe("every league game's score equals the official result", () => {
-  for (const league of leagues()) {
+  // the leagues with openfootball 2025-26 fixtures; Brazil, Turkey and Chile come from Bzzoiro (tests/api-bzzoiro-leagues.test.ts)
+  for (const league of leagues().filter((l) => l.openfootball)) {
     it(`${league.name}: all of them, after our corrections`, () => {
       const season = parseSeason(fixture("openfootball", league.openfootball), league.id);
       const matches = applyCorrections(season.matches, loadCorrections("2025-26", league.id)).filter((m: { stage: string }) => m.stage === "league");

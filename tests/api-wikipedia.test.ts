@@ -21,7 +21,8 @@ afterEach(() => { while (dirs.length) rmSync(dirs.pop()!, { recursive: true, for
 const fixture = (code: string) => JSON.parse(readFileSync(`tests/fixtures/wikipedia/2025-26/${code}.json`, "utf8"));
 
 describe("reading Wikipedia's results grid", () => {
-  for (const league of leagues()) {
+  // the leagues with openfootball 2025-26 fixtures; Brazil, Turkey and Chile come from Bzzoiro (tests/api-bzzoiro-leagues.test.ts)
+  for (const league of leagues().filter((l) => l.openfootball)) {
     it(`${league.name}: every 2025-26 score equals the official results`, () => {
       const ours = parseResults(fixture(league.openfootball).wikitext)
         .map((r: { home: string; away: string; ft: number[] }) => `${teamId(r.home)}|${teamId(r.away)}|${r.ft}`).sort();

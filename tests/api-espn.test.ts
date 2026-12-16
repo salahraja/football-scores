@@ -73,6 +73,20 @@ describe("reducing one match", () => {
   });
 });
 
+describe("a match ESPN has no lineups or timeline for (small friendlies)", () => {
+  // 2025-06-01 Puerto Rico 1-1 Nicaragua: two roster entries without a `roster`, and no keyEvents. It threw, and every such friendly
+  // was reported as failed on each run (2026-12-05).
+  const bare = { ...summary, keyEvents: undefined, rosters: summary.rosters.map((r: { homeAway: string }) => ({ homeAway: r.homeAway })) };
+
+  it("is still kept, with its score and no players or events", () => {
+    const m = reduceMatch(bare, []);
+    expect([m.home.score, m.away.score]).toEqual([summary.header.competitions[0].competitors.find((c: { homeAway: string }) => c.homeAway === "home").score,
+      summary.header.competitions[0].competitors.find((c: { homeAway: string }) => c.homeAway === "away").score].map(Number));
+    expect(m.players).toEqual([]);
+    expect(m.events).toEqual([]);
+  });
+});
+
 describe("the zones", () => {
   it("are the pitch's own lines: the boxes, the thirds of each half and the centre circle's width", () => {
     expect(ZONES.x.length).toBe(7);

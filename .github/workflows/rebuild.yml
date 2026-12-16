@@ -5,12 +5,26 @@ on:
   schedule:
     - cron: "5 */4 * * *"
   workflow_dispatch:
+# The token gets nothing by default (zizmor, 2026-12-15). The one job may read this repository, and only that: its last step runs
+# scripts/api/check-fresh.mjs from it.
+permissions: {}
 jobs:
   rebuild:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - run: |
           if [ -z "$HOOK" ]; then echo "::error::NETLIFY_BUILD_HOOK is not set, so the site was not rebuilt"; exit 1; fi
           curl -fsS -X POST -d '{}' "$HOOK" >/dev/null
         env:
           HOOK: ${{ secrets.NETLIFY_BUILD_HOOK }}
+      # Says what a broken rebuild costs: the live site's own build time. From 2026-11-28 to 12-02 nothing rebuilt and Serie A's
+      # Matchday 13 showed no scores, although every failed run above only said the secret was missing. Six builds a day means the
+      # last one should be under 12 hours old; this runs even when the step above fails. It also lists any league with late results.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: always()
+        with:
+          persist-credentials: false
+      - if: always()
+        run: node scripts/api/check-fresh.mjs https://football-scores-salah.netlify.app/api/v1/meta.json --built-within 12
