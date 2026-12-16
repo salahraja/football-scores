@@ -11,7 +11,7 @@ function readScore(score) {
 }
 
 /** { name, teams: { id: name }, matches: [{ id, round, date, time, home, away, status, score }] } for one league season. */
-export function parseSeason(file, leagueId) {
+export function parseSeason(file, leagueId, source = "openfootball") {
   const teams = {};
   const seen = new Map();
   const matches = (file.matches ?? []).map((m) => {
@@ -26,7 +26,7 @@ export function parseSeason(file, leagueId) {
     // League games carry "Matchday N"; anything else (the Championship's "Playoffs") is played after the table and never counts in it.
     const stage = /^matchday\b/i.test(m.round ?? "") ? "league" : "playoffs";
     return { id: n === 1 ? base : `${base}:${n}`, round: m.round ?? null, stage, date: m.date, time: m.time ?? null, home, away,
-      status: score ? "finished" : "scheduled", score, source: "openfootball" };
+      status: score ? "finished" : "scheduled", score, source };
   });
   return { name: file.name, teams, matches };
 }

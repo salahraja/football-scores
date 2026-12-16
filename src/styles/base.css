@@ -69,11 +69,11 @@ code { font-family: var(--font-mono); font-weight: 700; }
 /* Safari 26 colours the strip under the status bar with the body's background (theme-color is ignored; WebKit bug 301756). A page that
    opens with the slate poster gets a slate body, so the strip runs into the poster instead of standing out in off-white (Salah, 2026-11-17:
    "It's not see through"). The sheet below the poster keeps its own --bg. */
-/* Salah, 2026-11-18: "The bar is back on home only. Also the gradient should be only on the top like it is here" (Leagues). On a game
-   in club colours the slate strip stood out above the poster. Now one colour, --top, is the body's and the poster's top: the shown
-   game's club colours (HomeView puts them on the page root) mixed into the slate, or the slate alone. The poster fades from it to the
-   page near the top, like the league pages. */
-html:has(.poster) { --top: color-mix(in srgb, color-mix(in srgb, var(--home-c, var(--slate)), var(--away-c, var(--slate))) var(--club-share), var(--slate)); }
+/* Salah, 2026-11-18: "The bar is back on home only. Also the gradient should be only on the top like it is here" (Leagues). One colour,
+   --top, is the body's and the poster's top, and the poster fades from it to the page near the top, like the league pages.
+   Salah, 2026-12-05: "I like the faded gradient look at the top header area, but I don't want to do team colors anymore." So --top is
+   the theme's own slate on every game (light and dark each have theirs, tokens.css); the clubs' colours are gone. */
+html:has(.poster) { --top: var(--slate); }
 html:has(.poster), html:has(.poster) body { background-color: var(--top); }
 /* the body's own colour shows only at the very top (under the poster, which covers it); below, it is the page's, so no club colour shows
    round the sheet's corners or beside it on a wide screen (Salah, 2026-11-25, the iPhone Duo's outer screen: "brown edges") */
@@ -331,18 +331,6 @@ tr[class*="zone--"] > .pos { box-shadow: inset 3px 0 0 var(--zone, transparent);
 }
 @keyframes poster-hold { to { transform: translateY(calc(100lvh + 120px)); } }
 
-/* Club colours (2026-11-08): the poster runs from the home club's colour to the away club's, mixed into its own slate so the names
-   stay readable. Clubs without a colour keep the slate. The gradient is an empty layer of its own behind the poster: changing a style
-   on the poster itself made WebKit repaint its text with white bars and underlines when a game was swiped (seen in WebKit at phone
-   size, not seen on the plain poster), and so did animating registered colour properties. A new pair fades in instead. */
-.poster > .poster__club {
-  position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: linear-gradient(180deg, var(--top), var(--bg) 38%);
-  animation: club-in 0.6s ease both;
-}
-.poster { isolation: isolate; }
-@keyframes club-in { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .poster > .poster__club { animation: none; } }
 
 /* Hide scores (HomeView, data/hide.ts). Until the page has read which clubs are hidden, a device that hides any (Page.astro's
    "hiding" mark) sees no score, state or headline, so the built page's result never flashes past. */

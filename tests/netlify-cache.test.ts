@@ -13,7 +13,8 @@ describe("Netlify keeps data/espn between builds", () => {
     const utils = { cache: { restore: async (p: string) => { calls.push(`restore ${p}`); return true; }, save: async (p: string) => { calls.push(`save ${p}`); return true; } } };
     await plugin.onPreBuild({ utils });
     await plugin.onPostBuild({ utils });
-    expect(calls).toEqual(["restore data/espn", "save data/espn"]);
+    // and data/bzzoiro (Brazil, Turkey and Chile's seasons, 2026-12-05), git-ignored for the same reason
+    expect(calls).toEqual(["restore data/espn", "restore data/bzzoiro", "save data/espn", "save data/bzzoiro"]);
   });
 
   it("is switched on in netlify.toml", () => {

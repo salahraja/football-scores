@@ -11,7 +11,7 @@ const BASE = "https://raw.githubusercontent.com/openfootball/football.json/maste
 const looksLikeSeason = (body) => body && typeof body.name === "string" && Array.isArray(body.matches)
   && body.matches.every((m) => m && typeof m.team1 === "string" && typeof m.team2 === "string" && typeof m.date === "string");
 
-export async function fetchSeasons({ out, seasons, codes = leagues().map((l) => l.openfootball), fetchFn = fetch } = {}) {
+export async function fetchSeasons({ out, seasons, codes = leagues().map((l) => l.openfootball).filter(Boolean), fetchFn = fetch } = {}) {
   const report = { saved: [], kept: [] };
   for (const season of seasons) {
     for (const code of codes) {

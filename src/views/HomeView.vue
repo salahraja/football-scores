@@ -6,7 +6,6 @@ import { covered, today, type TodayGame } from "../data/live";
 import { teamId } from "../data/clubid";
 import { clubNews, loadFollowing, loadLeagues, loadScope, mergeStories, news, saveFollowing, saveScope, setupDone, type Article, type Scope } from "../data/follow";
 import Onboarding from "../components/Onboarding.vue";
-import { clubColour } from "../data/clubColours";
 import { covered as hides, gameKey, HIDE, loadHidden, loadShown, saveShown, storyCovered, storyKey } from "../data/hide";
 import { drawPoster, sharePoster } from "../data/sharePoster";
 import { breakCups, cupGames, groupOf, loadDay, localDay, type Cup, type DayMatch, type Group } from "../data/internationals";
@@ -215,28 +214,10 @@ onUnmounted(() => {
   window.removeEventListener("pageshow", onPageShow);
 });
 const meta = computed(() => (posterHidden.value ? "Score hidden" : game.value?.text ?? ""));
-// the poster in the two clubs' colours (clubColours.ts); a club we have no colour for keeps the slate on its side
-const clubs = computed(() => {
-  const home = clubColour(game.value?.home), away = clubColour(game.value?.away);
-  if (!home && !away) return null;
-  const vars: Record<string, string> = {};
-  if (home) vars["--home-c"] = home;
-  if (away) vars["--away-c"] = away;
-  return vars;
-});
-// the same colours on the page root, so the body's --top (base.css), which Safari paints under the status bar, matches the poster's top
-function clubsOnRoot(vars: Record<string, string> | null) {
-  if (typeof document === "undefined") return;  // the build renders this page on the server
-  const root = document.documentElement.style;
-  for (const name of ["--home-c", "--away-c"]) {
-    if (vars?.[name]) root.setProperty(name, vars[name]);
-    else root.removeProperty(name);
-  }
-  paintBar(vars !== null || document.querySelector(".poster") !== null);
-}
 // Safari reads its bar's colour (and, on a wide screen such as the iPhone Duo's outer one, its side strip's) from the body's background
-// when the page loads, and kept the first game's club colours after a swipe changed only the variables under it (Salah, 2026-11-25). So
-// each change of game writes the resolved colour onto the body itself, and into theme-color for browsers that read that instead.
+// when the page loads (Salah, 2026-11-25). The poster's top is the theme's slate on every game now (no club colours, 2026-12-05), so
+// Home writes that resolved colour onto the body once the poster is there, and into theme-color for browsers that read that instead;
+// leaving Home gives both back.
 function paintBar(onHome: boolean) {
   const body = document.body.style;
   body.removeProperty("background-color");
@@ -248,8 +229,10 @@ function paintBar(onHome: boolean) {
   if (!meta) { meta = document.createElement("meta"); meta.name = "theme-color"; document.head.append(meta); }
   meta.content = colour;
 }
-watch(clubs, clubsOnRoot, { immediate: true });
-onUnmounted(() => { clubsOnRoot(null); paintBar(false); });
+watch(() => !!game.value, (shown) => {
+  if (shown && typeof document !== "undefined") nextTick(() => paintBar(document.querySelector(".poster") !== null));  // not in the server render
+}, { immediate: true });
+onUnmounted(() => paintBar(false));
 function liveIn(id: string) {
   return (todays.value[id] ?? []).some((g) => g.status === "live");
 }
@@ -266,7 +249,7 @@ async function shareGame() {
   sharing.value = true;
   try {
     const score = g.score ? `${g.score[0]}–${g.score[1]}` : "v";
-    const blob = await drawPoster({ league: title.value, home: g.home, away: g.away, score: g.score, meta: meta.value, homeColour: clubColour(g.home) ?? null, awayColour: clubColour(g.away) ?? null });
+    const blob = await drawPoster({ league: title.value, home: g.home, away: g.away, score: g.score, meta: meta.value, });
     if (blob) await sharePoster(blob, `${slug(g.home)}-${g.score ? `${g.score[0]}-${g.score[1]}` : "v"}-${slug(g.away)}.png`, `${g.home} ${score} ${g.away}`);
   } finally {
     sharing.value = false;
@@ -422,7 +405,6 @@ onMounted(async () => {
   <section class="board" :class="{ ready }">
     <!-- The poster, as on the league pages: the league's name between its arrows, then a game between its arrows (Juventus's first when they played). -->
     <section v-if="game" class="poster" data-test="hero" aria-label="Featured result" @touchstart.passive="swipeStart" @touchend.passive="swipeEnd">
-      <div v-if="clubs" :key="`${game.home}-${game.away}`" class="poster__club" :style="clubs" aria-hidden="true"></div>
       <div class="poster__titlebar" :key="title" :class="slide.league ? slide.name : ''">
         <button v-if="list.length" type="button" class="arrow" :aria-label="`Previous league: ${neighbour(-1)}`" data-test="league-prev" @click="step(-1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12H6M12 5l-7 7 7 7" /></svg></button>
         <h1 ref="titleEl" class="poster__title" :aria-label="title">

@@ -24,6 +24,7 @@ const nth = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "
 const SOURCES = {
   openfootball: '<a href="https://github.com/openfootball/football.json">openfootball</a> (public domain)',
   wikipedia: '<a href="https://en.wikipedia.org/">Wikipedia</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>)',
+  bzzoiro: '<a href="https://sports.bzzoiro.com/">Bzzoiro</a>',
 };
 
 const CSS = `@font-face { font-family: "Barlow Condensed"; font-weight: 800; font-display: swap; src: url("/leagues/fonts/barlow-condensed-800-latin.woff2") format("woff2"); }
@@ -121,6 +122,7 @@ h2 { font: 800 1.9rem/1 var(--display); text-transform: uppercase; margin: 0 0 0
 .standings td.pos { font: 800 1.15rem var(--display); opacity: 0.6; text-align: left; }
 .leaders .club { display: block; color: var(--muted); font-size: 0.8125rem; } .leaders tbody th { overflow-wrap: anywhere; }
 /* zones: a bar on the position (decorative: the legend and a hidden label say the same in words) */
+[data-zone] { --zone: #8a94a6; }  /* a band named by its competition (Bzzoiro's, e.g. a Copa Libertadores place) that has no colour of ours */
 [data-zone="cl"] { --zone: #2563c9; } [data-zone="clq"] { --zone: #7aa2e3; } [data-zone="el"] { --zone: #d9771f; }
 [data-zone="elq"] { --zone: #eaa765; } [data-zone="eclq"] { --zone: #2e9a5f; } [data-zone="ecl_po"] { --zone: #7cc49b; }
 [data-zone="promo"] { --zone: #2e9a5f; } [data-zone="promo_po"] { --zone: #7cc49b; } [data-zone="rel_po"] { --zone: #e0a526; }
@@ -345,7 +347,7 @@ ${previousMeetings(meetings(seasonsOf(api, league.id), m.home, m.away, m.date), 
   }
   return out;
 }
-const used = (m) => (m.source === "wikipedia" ? SOURCES.wikipedia : SOURCES.openfootball);
+const used = (m) => SOURCES[m.source] ?? SOURCES.openfootball;
 
 /** Every season's matches on file for a league (a tournament has none here: its games are not league games). */
 function seasonsOf(api, id) {
@@ -632,8 +634,15 @@ export function liveScript() {
   return `(function () {
   var CLUB_WORDS = new Set(${JSON.stringify([...CLUB_WORDS])});
   var aliases = ${JSON.stringify(aliasMap())};
+  // aliases that hold on one league's pages only (leagues.json liveAliases): Chile's "Everton CD" is Everton de Viña del Mar there, and
+  // the Premier League's Everton everywhere else
+  var LOCAL = ${JSON.stringify(Object.fromEntries(leagues().filter((l) => l.sportscore && l.liveAliases).map((l) => [l.sportscore, l.liveAliases])))};
+  var HERE = document && document.body && document.body.dataset ? document.body.dataset.sportscore : null;
   var slug = ${slug.toString()};
-  function teamId(name) { var s = slug(name); return aliases[s] !== undefined ? aliases[s] : s; }
+  function teamId(name) {
+    var s = slug(name), own = (HERE && LOCAL[HERE]) || {};
+    return own[s] !== undefined ? own[s] : aliases[s] !== undefined ? aliases[s] : s;
+  }
   window.golboardLive = { teamId: teamId };
   // the poster's arrows step through every game on the page, in page order, going round; once used, the poster stays where it was put
   var feature = document.querySelector ? document.querySelector(".feature") : null;
