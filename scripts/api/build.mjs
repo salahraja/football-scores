@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, s
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { SITE, hiddenCountries, leagues, nationNames, tournaments, loadAdjustments, loadCorrections, loadPostponed, loadZones, zoneNames } from "./config.mjs";
-import { kickoff } from "./time.mjs";
+import { kickoff, local } from "./time.mjs";
 import { fillKickoffs, savedKickoffs } from "./fetch-kickoffs.mjs";
 import { applyCorrections, parseSeason } from "./openfootball.mjs";
 import { computeTable } from "./table.mjs";
@@ -149,12 +149,39 @@ export function crestIds(lists, leagues, teams) {
   return out;
 }
 
+/** A league game we have not scored whose two clubs ESPN has saved as a played game on another day than our fixture's: it was brought
+ *  forward or put back, and played. It takes the day and time ESPN has, in the league's clock (`tz`), with the fixture's day in
+ *  `movedFrom`; its score still comes from our own sources. Without this the copy built with no Bzzoiro token never scored such a game:
+ *  Wikipedia's grid is not read for a game dated today or later (wikipedia.mjs), so LaLiga's two round-23 games played on 2 December
+ *  2026 stayed unplayed there, and four clubs were a game short in its table, until 7 February came. Only two clubs' single meeting at
+ *  that home is moved (the same rule as fillFromBzzoiro). */
+export function movedGames(matches, dir, tz) {
+  const saved = savedGames(dir).filter((g) => g.kickoff && Number.isInteger(g.home?.score) && Number.isInteger(g.away?.score));
+  if (!saved.length) return matches;
+  const pairs = new Map();
+  for (const m of matches) if (m.stage === "league") pairs.set(`${m.home}|${m.away}`, (pairs.get(`${m.home}|${m.away}`) ?? 0) + 1);
+  return matches.map((m) => {
+    if (m.stage !== "league" || m.status !== "scheduled" || m.score || pairs.get(`${m.home}|${m.away}`) !== 1) return m;
+    const g = saved.find((x) => teamId(x.home.name) === m.home && teamId(x.away.name) === m.away);
+    if (!g) return m;
+    const at = local(g.kickoff, tz);
+    return at.date === m.date ? m : { ...m, date: at.date, time: at.time, movedFrom: m.date };
+  });
+}
+
 /** The league games no source has scored yet take Bzzoiro's final score (Salah, 2026-12-06: "Our table standings are not accurate
  *  either": openfootball had nothing after 20 September and Wikipedia's grid is filled hours or days late, so five tables were a round
  *  or two behind). Bzzoiro's licence allows showing its data publicly; ESPN's terms do not. A score openfootball or a correction has is
  *  never changed; a Wikipedia score Bzzoiro contradicts takes Bzzoiro's (one mistyped cell must not reach the table) and is named in
- *  `overruled`. A club Bzzoiro names that we cannot is left out. */
-export function fillFromBzzoiro(matches, results) {
+ *  `overruled`. A club Bzzoiro names that we cannot is left out.
+ *  A game Bzzoiro has finished on another day than our fixture's takes the day and time it was played, in the league's clock (`tz`), and
+ *  keeps the fixture's day in `movedFrom` (2026-12-16: the two round-23 games below were results dated seven weeks ahead, on the live
+ *  site). Its id stays the fixture's, so whatever a reader holds still points at the game. */
+export function fillFromBzzoiro(matches, results, tz) {
+  const played = (m, r) => {
+    const at = local(r.kickoff, tz);
+    return at.date === m.date ? {} : { date: at.date, time: at.time, movedFrom: m.movedFrom ?? m.date };
+  };
   let filled = 0;
   const overruled = [];
   const goal = (n) => Number.isInteger(n) && n >= 0;
@@ -171,11 +198,11 @@ export function fillFromBzzoiro(matches, results) {
       && (once || Math.abs(Date.parse(`${x.kickoff.slice(0, 10)}T00:00:00Z`) - day) <= 3 * 86_400_000));
     if (!r) return m;
     if (wiki) {
-      if (r.ft[0] === m.score.ft[0] && r.ft[1] === m.score.ft[1]) return m;
+      if (r.ft[0] === m.score.ft[0] && r.ft[1] === m.score.ft[1]) return { ...m, ...played(m, r) };  // Wikipedia's grid has no days
       overruled.push(m.id);
     } else filled++;
     const { sourceUrl, ...rest } = m;
-    return { ...rest, status: "finished", score: { ft: r.ft, ht: null }, source: "bzzoiro" };
+    return { ...rest, status: "finished", score: { ft: r.ft, ht: null }, source: "bzzoiro", ...played(m, r) };
   });
   return { matches: out, filled, overruled };
 }
@@ -266,6 +293,8 @@ export function build({ input = "data/openfootball", wikipedia = join(ROOT, "dat
       const parsed = parseSeason(raw, league.id, source);
       if (source === "bzzoiro" && !meta.sources.includes(BZZOIRO)) meta.sources.push(BZZOIRO);
       parsed.matches = applyCorrections(parsed.matches, loadCorrections(season, league.id));
+      // a game played on another day than its fixture's takes that day before any score is looked for (movedGames)
+      parsed.matches = movedGames(parsed.matches, join(espn, season, league.id), league.tz);
       // Wikipedia's grid scores the games openfootball has not got to yet; it never overwrites a score openfootball has (wikipedia.mjs).
       const page = join(wikipedia, season, `${league.id}.json`);
       let wiki = null, stats = null, overruled = [];
@@ -283,7 +312,7 @@ export function build({ input = "data/openfootball", wikipedia = join(ROOT, "dat
         usedWikipedia = true;
       }
       // what openfootball and Wikipedia have not scored yet, from Bzzoiro's finished games (fillFromBzzoiro)
-      const fromBzzoiro = source === "bzzoiro" ? { filled: 0, overruled: [] } : fillFromBzzoiro(parsed.matches, bzzoiroResults(bzzoiroGoals, league, season));
+      const fromBzzoiro = source === "bzzoiro" ? { filled: 0, overruled: [] } : fillFromBzzoiro(parsed.matches, bzzoiroResults(bzzoiroGoals, league, season), league.tz);
       if (fromBzzoiro.matches) parsed.matches = fromBzzoiro.matches;
       if ((fromBzzoiro.filled || fromBzzoiro.overruled.length) && !meta.sources.includes(BZZOIRO)) meta.sources.push(BZZOIRO);
       mutate?.(parsed);

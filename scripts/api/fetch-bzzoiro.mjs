@@ -10,6 +10,7 @@ import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { leagues as allLeagues } from "./config.mjs";
+import { local } from "./time.mjs";
 
 const API = "https://sports.bzzoiro.com/api/v2";
 const PLAYED = new Set(["finished", "aet", "penalties", "ap", "ft"]);
@@ -25,13 +26,6 @@ export function seasonLabel(s) {
   if (pair) { const a = pair[1].length === 2 ? 2000 + Number(pair[1]) : Number(pair[1]); return two(a, pair[2]); }
   const year = name.match(/\b(\d{4})\b/);
   return year ? year[1] : null;
-}
-
-/** The local date and "HH:MM" of an instant in a time zone. */
-function local(iso, tz) {
-  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
-  return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
 }
 
 /** One league's Bzzoiro events as an openfootball season file. A cancelled game, and one replayed under another id, are left out; a
