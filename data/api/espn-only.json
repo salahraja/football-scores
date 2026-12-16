@@ -1,0 +1,20 @@
+{
+  "_about": "Competitions fetch-espn.mjs saves for the goals index only (golboard's 'when did X last score?', Salah 2026-12-05). They are NOT shown on the site: nothing but scripts/api/fetch-espn.mjs reads this file, so adding one changes no page. Each game is saved under data/espn/<season>/<id>/, the season being the run's (July to June). No game of Israel's team is saved (tournaments.json `hide`); no Israeli competition is listed. espn: the code in ESPN's site API, each checked against a real match day on 2026-12-05.",
+  "competitions": [
+    { "id": "saudi-pro-league", "espn": "ksa.1", "name": "Saudi Pro League" },
+    { "id": "coppa-italia", "espn": "ita.coppa_italia", "name": "Coppa Italia" },
+    { "id": "afc-champions-league", "espn": "afc.champions", "name": "AFC Champions League Elite" },
+    { "id": "friendlies", "espn": "fifa.friendly", "name": "International friendlies" },
+    { "id": "wc-qualifying-uefa", "espn": "fifa.worldq.uefa", "name": "World Cup qualifying, Europe" },
+    { "id": "wc-qualifying-conmebol", "espn": "fifa.worldq.conmebol", "name": "World Cup qualifying, South America" },
+    { "id": "wc-qualifying-caf", "espn": "fifa.worldq.caf", "name": "World Cup qualifying, Africa" },
+    { "id": "wc-qualifying-afc", "espn": "fifa.worldq.afc", "name": "World Cup qualifying, Asia" },
+    { "id": "wc-qualifying-concacaf", "espn": "fifa.worldq.concacaf", "name": "World Cup qualifying, North and Central America" },
+    { "id": "world-cup", "espn": "fifa.world", "name": "World Cup" },
+    { "id": "euro", "espn": "uefa.euro", "name": "European Championship" },
+    { "id": "euro-qualifying", "espn": "uefa.euroq", "name": "European Championship qualifying" },
+    { "id": "copa-america", "espn": "conmebol.america", "name": "Copa América" },
+    { "id": "africa-cup-of-nations", "espn": "caf.nations", "name": "Africa Cup of Nations" },
+    { "id": "asian-cup", "espn": "afc.asian.cup", "name": "AFC Asian Cup" }
+  ]
+}
