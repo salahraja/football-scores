@@ -273,7 +273,7 @@ export function latestByPlayer(files, matches, teams) {
 }
 
 /** Build everything in memory, check it, then write it all at once. Throws (writing nothing) when any season fails validation. */
-export function build({ input = "data/openfootball", wikipedia = join(ROOT, "data/wikipedia"), espn = join(ROOT, "data/espn"), bzzoiro = join(ROOT, "data/bzzoiro"), bzzoiroGoals = join(ROOT, "data/bzzoiro/goals"), out = "public", seasons = ["2025-26", "2026-27"], now = new Date().toISOString(), mutate, zones = loadZones } = {}) {
+export function build({ input = "data/openfootball", wikipedia = join(ROOT, "data/wikipedia"), espn = join(ROOT, "data/espn"), bzzoiro = join(ROOT, "data/bzzoiro"), bzzoiroGoals = join(ROOT, "data/bzzoiro/goals"), out = "public", seasons = ["2025-26", "2026-27"], now = new Date().toISOString(), mutate, zones = loadZones, goalsOnly = true } = {}) {
   const files = new Map();
   const meta = { version: 1, generatedAt: now, sources: [OPENFOOTBALL], leagues: {} };
   // a game more than three days before the build with no result: its source has stalled (see api:check)
@@ -419,7 +419,9 @@ export function build({ input = "data/openfootball", wikipedia = join(ROOT, "dat
   // one of ours, so the Saudi league, the Coppa Italia, internationals and the seasons before 2025-26 would never be indexed): every other
   // <season>/<competition> folder fetch-espn.mjs saved is indexed as it is. Only goals.json is written for these: the site shows none of them.
   const hiddenTeams = new Set([...[...hide].map((code) => nationNames()[code]).filter(Boolean), ...espnOnlyHidden()].map(teamId));
-  for (const season of existsSync(espn) ? readdirSync(espn).sort() : []) {
+  // A build that fetches none of them (`goalsOnly` false: Netlify's, ESPN_GOALS_ONLY=off) indexes none of them either: the few old
+  // games its cache still holds would answer "when did he last score?" with a goal from weeks ago.
+  for (const season of goalsOnly && existsSync(espn) ? readdirSync(espn).sort() : []) {
     if (!statSync(join(espn, season)).isDirectory()) continue;
     for (const comp of readdirSync(join(espn, season)).sort()) {
       if (ours.has(`${season}/${comp}`) || !statSync(join(espn, season, comp)).isDirectory()) continue;
@@ -498,6 +500,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
   const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
   const done = build({ input: arg("input", join(root, "data/openfootball")), wikipedia: arg("wikipedia", join(root, "data/wikipedia")), espn: arg("espn", join(root, "data/espn")), out: arg("out", join(root, "public")),
-    seasons: arg("seasons", "2025-26,2026-27").split(",") });
+    seasons: arg("seasons", "2025-26,2026-27").split(","), goalsOnly: process.env.ESPN_GOALS_ONLY !== "off" });
   console.log(`api: ${done.files} files for ${done.competitions} competitions`);
 }

@@ -46,7 +46,7 @@ async function get(url, fetchFn, wait) {
 }
 
 export async function fetchMatches({ out, season = "2026-27", now = new Date(), days = 3, ids = [...leagues(), ...tournaments(), ...espnOnly()].map((l) => l.id),
-  max = 40, backfill = 30, history = null, catchUp = 30, light = false, stopAfter = 10, fetchFn = fetch, wait = () => new Promise((r) => setTimeout(r, 700)) } = {}) {
+  max = 40, backfill = 30, history = null, catchUp = 30, light = false, goalsOnly = true, stopAfter = 10, fetchFn = fetch, wait = () => new Promise((r) => setTimeout(r, 700)) } = {}) {
   const report = { saved: [], kept: [], later: 0, backfilled: [] };
   // `stopAfter` failed requests in a row stop the whole run: a refusal from ESPN must not become thousands of failing requests (the
   // one-time load back to 2021-22 is ~23,000). report.stopped says why; a success starts the count again.
@@ -75,7 +75,9 @@ export async function fetchMatches({ out, season = "2026-27", now = new Date(), 
       // a game from the core API's list comes without its status: one never played (postponed, cancelled) is done, not kept
       if (comp?.status?.type?.completed === false) return true;
       const pages = [];
-      if (!light) {  // light: the goals, cards and lineups are all in the summary; the plays only add shots and touches
+      // light, and every goals-only competition: the goals, cards and lineups are all in the summary; the plays only add the
+      // shots and touches a game page shows, and a goals-only competition has no game page
+      if (!light && !league.goalsOnly) {
         const base = `${CORE}/${league.espn}/events/${ev.id}/competitions/${ev.id}/plays?limit=1000`;
         const first = await ask(`${base}&page=1`);
         pages.push(first);
@@ -95,7 +97,7 @@ export async function fetchMatches({ out, season = "2026-27", now = new Date(), 
   // the leagues in `season`; each cup and international in its own (tournaments.json); the goals-only ones (espn-only.json) in `season`.
   // An earlier season (history.until) puts every competition in `season` and asks only for its older games.
   const past = Boolean(history?.until);
-  const comps = [...leagues().map((l) => ({ ...l, season })), ...tournaments().map((t) => (past ? { ...t, season } : t)), ...espnOnly().map((c) => ({ ...c, season }))]
+  const comps = [...leagues().map((l) => ({ ...l, season })), ...tournaments().map((t) => (past ? { ...t, season } : t)), ...(goalsOnly ? espnOnly().map((c) => ({ ...c, season, goalsOnly: true })) : [])]
     .filter((l) => l.espn && ids.includes(l.id));
   if (!past) await recent(comps);
   if (history) await walkBack(comps);
@@ -206,22 +208,32 @@ export async function fetchMatches({ out, season = "2026-27", now = new Date(), 
   }
 }
 
+/** What one run asks for, from the command line, then the environment (2026-12-16). Which build sets what:
+ *  - ESPN_HISTORY (the season's first day): the older games too, at most ESPN_HISTORY_MAX a run (100). Both builds: Netlify's
+ *    (netlify.toml), for the site's game pages, and the Pages build (api-pages.yml), whose copy the app reads.
+ *  - ESPN_GOALS_ONLY=off: nothing about the competitions kept for the goals index only (espn-only.json). Netlify's build sets it:
+ *    the site shows none of them, and its build minutes are counted (300 a month on the free plan; walking them back took 5 of one
+ *    build's 8 minutes, with 631 games left). The Pages build, whose minutes are free, fetches them. */
+export function options(argv = [], env = {}) {
+  const arg = (name, fallback) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : fallback; };
+  const day = /^\d{4}-\d{2}-\d{2}$/;
+  const from = arg("history", env.ESPN_HISTORY || ""), until = arg("until", "");
+  const max = Number(arg("history-max", env.ESPN_HISTORY_MAX || "100"));
+  return { season: arg("season", "2026-27"), days: Number(arg("days", "3")), light: argv.includes("--light"),
+    goalsOnly: env.ESPN_GOALS_ONLY !== "off",
+    history: day.test(from) ? { from, max: Number.isInteger(max) && max > 0 ? max : 100, ...(day.test(until) ? { until } : {}) } : null };
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
   const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-  // the season's older games: on for Netlify's build only (netlify.toml sets ESPN_HISTORY to the season's first day), whose build
-  // cache keeps data/espn; one list per competition and at most 100 games a build, at the same pace
   // An earlier season, once (the goals index back to 2021-22): --until its last day; --history-max lifts the per-run limit; --light
   // leaves out the plays (shots and touches), halving the requests, since the goals, cards and lineups are in the summary. E.g.
   //   node scripts/api/fetch-espn.mjs --season 2024-25 --history 2024-07-01 --until 2025-06-30 --history-max 20000 --light
   // About 4,300 games a season at ~0.8 s a request: ~1 h light, ~2 h with the plays. Resumable: saved games are skipped.
-  const from = arg("history", process.env.ESPN_HISTORY || "");
-  const until = arg("until", "");
-  const day = /^\d{4}-\d{2}-\d{2}$/;
-  const report = await fetchMatches({ out: arg("out", join(root, "data/espn")), season: arg("season", "2026-27"), days: Number(arg("days", "3")),
-    light: process.argv.includes("--light"),
-    history: day.test(from) ? { from, max: Number(arg("history-max", "100")), ...(day.test(until) ? { until } : {}) } : null });
+  const set = options(process.argv.slice(2), process.env);
+  const report = await fetchMatches({ out: arg("out", join(root, "data/espn")), ...set });
   console.log(`espn: saved ${report.saved.length}${report.backfilled.length ? `, stats added to ${report.backfilled.length}` : ""}${report.later ? `, ${report.later} left for the next run` : ""}${report.history ? `; history: saved ${report.history.saved.length}${report.history.later ? `, ${report.history.later} left` : ""}, done ${report.history.done.length ? report.history.done.join(" ") : "none yet"}` : ""}${report.kept.length ? `; skipped ${report.kept.join(", ")}` : ""}`);
   // the one-time load (--until) exits 3 when stopped, so its loop over seasons stops too; a build never fails for ESPN (api:fetch is a && chain)
-  if (report.stopped) { console.error(`espn: ${report.stopped}`); if (day.test(until)) process.exitCode = 3; }
+  if (report.stopped) { console.error(`espn: ${report.stopped}`); if (set.history?.until) process.exitCode = 3; }
 }

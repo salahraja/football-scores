@@ -16,6 +16,9 @@
   NODE_VERSION = "24"
   # each build also walks back through the season's older ESPN games, to this day (scripts/api/fetch-espn.mjs; Salah, 2026-11-28)
   ESPN_HISTORY = "2026-08-01"
+  # nothing about the competitions kept for the goals index only (data/api/espn-only.json): the site shows none of them, and the
+  # build minutes here are counted. The Pages build fetches them (2026-12-16; scripts/api/fetch-espn.mjs `options`)
+  ESPN_GOALS_ONLY = "off"
 
 [[headers]]
   for = "/*"
