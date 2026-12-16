@@ -1,0 +1,10 @@
+# Findings the secret scan may pass over, one per line: commit:file:rule:line (gitleaks fingerprints). Each one was looked at by
+# hand; anything else in these files, or a new commit, is still scanned. (2026-12-06, PR #124's first run.)
+#
+# The RapidAPI key of the 2023 Next.js app: in the code from April 2023 until the Next.js app was replaced in October 2026.
+# Revoked by Salah in RapidAPI's dashboard on 2026-12-06, so the value in the history no longer works.
+0a7dd6c4595a5f54205359c369040d567ee7a6e8:src/pages/results.tsx:generic-api-key:4
+aca62aa004ccdd708f3331157c2d6db334928dbe:src/pages/standings.tsx:rapidapi-access-token:16
+# Made-up values in tests (a "tok-secret..." and a "test-key..." string), never real keys.
+a5adee87deb06b3925ba1f9cf970940a5155c122:tests/fetch-data.test.ts:generic-api-key:33
+f31c85b6c07b31b436c494c72baf35abfbb34339:backend/tests/conftest.py:generic-api-key:12

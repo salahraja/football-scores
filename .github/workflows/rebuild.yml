@@ -5,6 +5,8 @@ on:
   schedule:
     - cron: "5 */4 * * *"
   workflow_dispatch:
+# It only calls Netlify's build hook, so the GitHub token gets no permissions (zizmor, 2026-12-15).
+permissions: {}
 jobs:
   rebuild:
     runs-on: ubuntu-latest

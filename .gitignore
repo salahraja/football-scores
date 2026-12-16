@@ -30,6 +30,8 @@ __pycache__/
 data/openfootball/
 data/wikipedia/
 data/espn/
+# Bzzoiro's data may be shown on our site and app but not re-served raw (its licence v4.0), so it is not committed: kept in Netlify's cache
+data/bzzoiro/
 data/news/
 public/api/
 public/api.next/
