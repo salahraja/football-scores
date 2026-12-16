@@ -29,19 +29,28 @@ export function seasonLabel(s) {
 }
 
 /** One league's Bzzoiro events as an openfootball season file. A cancelled game, and one replayed under another id, are left out; a
- *  postponed one stays, not played. A league's `names` give a club another name where Bzzoiro's would collide with a club elsewhere
+ *  postponed one stays, not played, until the same home and away clubs have played a later game: two clubs meet once at each home in
+ *  a league season, so that later game is the replay, whether or not Bzzoiro linked the two (2026-12-16: Flamengo v Mirassol stood
+ *  on 25 February, unplayed, ten months after it was played on 2 September). A league's `names` give a club another name where Bzzoiro's would collide with a club elsewhere
  *  (Brazil's "Vitória" makes Portugal's Vitória de Guimarães's id). Regular-season rounds are "Matchday N", as the table counts them. */
 export function toSeason(events, league, name) {
   const rename = (n) => league.names?.[n] ?? n;
-  const matches = events
-    .filter((e) => e.event_date && e.home_team && e.away_team && !DROPPED.has(e.status) && !e.replaced_by)
+  const played = (e) => PLAYED.has(e.status) && Number.isInteger(e.home_score) && Number.isInteger(e.away_score);
+  const kept = events.filter((e) => e.event_date && e.home_team && e.away_team && !DROPPED.has(e.status) && !e.replaced_by);
+  const lastPlayed = new Map();  // home|away -> when the two last played there
+  for (const e of kept.filter(played)) {
+    const pair = `${e.home_team}|${e.away_team}`;
+    if (!(lastPlayed.get(pair) >= e.event_date)) lastPlayed.set(pair, e.event_date);
+  }
+  const matches = kept
+    .filter((e) => played(e) || !(lastPlayed.get(`${e.home_team}|${e.away_team}`) > e.event_date))
     .sort((a, b) => a.event_date.localeCompare(b.event_date) || a.id - b.id)
     .map((e) => {
       const at = local(e.event_date, league.tz);
       const regular = ["regular-season", "league-phase", "group-stage"].includes(e.stage ?? "regular-season") && e.round_number != null;
       const m = { round: regular ? `Matchday ${e.round_number}` : (e.round_name || e.stage_name || "Playoffs"), date: at.date, time: at.time,
         team1: rename(e.home_team), team2: rename(e.away_team) };
-      if (PLAYED.has(e.status) && Number.isInteger(e.home_score) && Number.isInteger(e.away_score)) {
+      if (played(e)) {
         m.score = { ft: [e.home_score, e.away_score] };
         if (Number.isInteger(e.home_score_ht) && Number.isInteger(e.away_score_ht)) m.score.ht = [e.home_score_ht, e.away_score_ht];
       }

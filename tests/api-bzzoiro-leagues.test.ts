@@ -48,6 +48,26 @@ describe("a Bzzoiro season in openfootball's shape", () => {
     ]);
   });
 
+  // 2026-12-16, on the live site: Flamengo v Mirassol stood in Brazil's fixtures on 25 February with no score, ten months on, and was
+  // counted as a late result on every build. ESPN has that game as postponed; it was played on 2 September, and Bzzoiro lists the
+  // replay as its own game without linking the two (`replaced_by` is empty). Two clubs meet once at each home in a league season,
+  // so a game not played whose same home and away clubs played a later game IS that game.
+  it("leaves out a game not played once the same home and away clubs have played a later one, linked or not", () => {
+    const season = toSeason([
+      event(1, "Flamengo", "Mirassol", "2026-02-25T23:00:00Z", { status: "postponed", round_number: 4 }),
+      event(2, "Mirassol", "Flamengo", "2026-08-16T19:00:00Z", { status: "finished", home_score: 1, away_score: 5, round_number: 19 }),
+      event(3, "Flamengo", "Mirassol", "2026-09-02T23:00:00Z", { status: "finished", home_score: 2, away_score: 0, round_number: 4 }),
+      event(4, "Santos", "Bahia", "2026-03-01T19:00:00Z", { status: "postponed", round_number: 5 }),          // not played yet: stays
+      event(5, "Bahia", "Santos", "2026-09-20T19:00:00Z", { status: "finished", home_score: 0, away_score: 0, round_number: 24 }),
+      event(6, "Remo", "Grêmio", "2026-10-01T19:00:00Z", { status: "finished", home_score: 1, away_score: 0, round_number: 26 }),
+      event(7, "Remo", "Grêmio", "2026-11-20T19:00:00Z", { round_number: 35 }),                                // a later game not played is not a replay
+    ], brazil, "x");
+    expect(season.matches.map((m) => `${m.date} ${m.team1}-${m.team2}${m.score ? ` ${m.score.ft.join("-")}` : ""}`)).toEqual([
+      "2026-03-01 Santos-Bahia", "2026-08-16 Mirassol-Flamengo 1-5", "2026-09-02 Flamengo-Mirassol 2-0", "2026-09-20 Bahia-Santos 0-0",
+      "2026-10-01 Remo-Grêmio 1-0", "2026-11-20 Remo-Grêmio",
+    ]);
+  });
+
   it("calls a season by its years: one year for Brazil and Chile, two for Turkey", () => {
     expect(seasonLabel({ name: "2026", start_date: "2026-01-28", end_date: "2026-12-06" })).toBe("2026");
     expect(seasonLabel({ name: "2026/2027", start_date: "2026-08-07", end_date: "2027-05-23" })).toBe("2026-27");
