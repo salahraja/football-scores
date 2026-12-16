@@ -9,9 +9,8 @@ on:
   schedule:
     - cron: "37 * * * *"
   workflow_dispatch:
-permissions:
-  contents: read
-  issues: write
+# The token gets nothing by default; the one job may read the repository (for the script) and write issues (the alarm itself).
+permissions: {}
 concurrency:
   group: stale-data
   cancel-in-progress: false
@@ -19,13 +18,16 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           sparse-checkout: scripts/api/freshness.mjs
           sparse-checkout-cone-mode: false
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "24"
       - name: Read the published data's age
