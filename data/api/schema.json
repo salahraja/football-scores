@@ -62,7 +62,8 @@
         },
         "source": { "enum": ["openfootball", "correction", "wikipedia", "bzzoiro"] },
         "correctionSource": { "type": "string", "pattern": "^https://" },
-        "sourceUrl": { "type": "string", "pattern": "^https://" }
+        "sourceUrl": { "type": "string", "pattern": "^https://" },
+        "movedFrom": { "description": "The fixture's day, when the game was played on another one. `date` is the day it was played; `id` still carries this one.", "$ref": "#/$defs/date" }
       },
       "allOf": [
         { "if": { "properties": { "status": { "const": "finished" } } }, "then": { "properties": { "score": { "type": "object" } } } },

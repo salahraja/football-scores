@@ -32,7 +32,7 @@ League ids: `it-1` Serie A, `en-1` Premier League, `es-1` LaLiga, `de-1` Bundesl
 Liga, `en-2` Championship. Tournament ids: `afcon` AFCON qualifying (48 nations, 12 groups of four, September 2026 to March 2027), `champions-league`,
 `europa-league` and `conference-league` (one league-phase table of 36 each), `nations-league` (14 groups in Leagues A to D). Seasons look like `2026-27`. Nation ids are the name as a slug (`morocco`, `dr-congo`), from the FIFA codes in `data/api/nations.json`.
 
-A match: `status` is `finished` (with `score.ft`, and `score.ht` when known) or `scheduled` (`score` null). `stage` is `league` or `playoffs`;
+A match: `status` is `finished` (with `score.ft`, and `score.ht` when known) or `scheduled` (`score` null). `date` is the day the game was played or is due. A game played on another day than its fixture's (brought forward, or put back) has that day in `date` and the fixture's in `movedFrom`; its `id` still carries the fixture's day, so an id a reader holds keeps pointing at the game (2026-12-16: LaLiga's Real Sociedad v Real Madrid and Barcelona v Atlético Madrid, round 23, were played on 2 December 2026 and stood as results dated 7 February 2027). The played day comes from Bzzoiro's finished game, or from ESPN's saved game where a copy is built without Bzzoiro. `stage` is `league` or `playoffs`;
 play-off games never count in a table. `source` is `openfootball`, `correction` with `correctionSource` naming the official record, or `wikipedia` with `sourceUrl` naming the
 revision its score came from.
 A match id is `<league>:<date>:<home>-<away>`. Team ids are our own (`inter`, `napoli`, `manchester-united`): one id per club whatever a
