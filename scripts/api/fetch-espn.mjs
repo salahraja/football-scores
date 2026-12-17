@@ -17,6 +17,7 @@
 //     internationals), not shown on the site; and an earlier season once (`history.until`, `light`: see the command line below).
 // No game of Israel's team is saved. A failed download is reported and skipped; it never throws, so a build never stops for it. Node only, no dependencies.
 //   node scripts/api/fetch-espn.mjs [--out data/espn] [--season 2026-27] [--days 3] [--history 2026-08-01]
+import { addDays, utcDay } from "./dates.mjs";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -27,7 +28,6 @@ const SITE = "https://site.api.espn.com/apis/site/v2/sports/soccer";
 const CORE = "https://sports.core.api.espn.com/v2/sports/soccer/leagues";
 const AGENT = "Mozilla/5.0 (site-check)";
 const SETTLE = 6 * 3_600_000;
-const DAY = 86_400_000;
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 // a game of Israel's team or of an Israeli club is never saved (tournaments.json `hide`; Salah: Israel is left out of golboard). The
 // European cups list Israeli clubs, and past seasons have no country list, so clubs are known by these words in the team's name, the
@@ -62,8 +62,8 @@ export async function fetchMatches({ out, season = "2026-27", now = new Date(), 
       throw e;
     }
   };
-  const dayOf = (t) => new Date(t).toISOString().slice(0, 10);
-  const shift = (day, n) => dayOf(Date.parse(`${day}T00:00:00Z`) + n * DAY);
+  const dayOf = utcDay;
+  const shift = addDays;
   const settled = (ev) => Date.parse(ev.date) + SETTLE <= now.getTime();
   /** Save one finished, settled game of a league not saved yet; true when saved, false when it failed (reported). */
   const save = async (league, ev, into) => {

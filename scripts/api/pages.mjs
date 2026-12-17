@@ -10,6 +10,7 @@ import { SITE, hiddenCountries, leagues, loadZones, nationNames, pickemData, tou
 import { pickemScript } from "./pickem.mjs";
 import { CLUB_WORDS, aliasMap, slug } from "./teams.mjs";
 import { kickoff } from "./time.mjs";
+import { addDays } from "./dates.mjs";
 import { GAME_CSS, gameBody, zoneMap } from "./gamepage.mjs";
 import { formOf, meetings } from "./form.mjs";
 
@@ -478,7 +479,7 @@ function leaguePage(league, competition, api, before, after, zonesFor) {
   // This week: every unscored game up to three days ahead, first on the page. A game from before the build day with no score was played
   // (or put off) and its result is just not in yet, so it is never "next"; and a schedule can be a day out (openfootball had LaLiga's
   // 31 October games on 1 November), so the live script pairs games by their two teams within three days.
-  const soon = new Date(Date.parse(`${today}T00:00:00Z`) + 3 * 86_400_000).toISOString().slice(0, 10);
+  const soon = addDays(today, 3);
   const byKickoff = (a, b) => (a.date + (a.time ?? "")).localeCompare(b.date + (b.time ?? ""));
   const unscored = leagueGames.filter((m) => !m.score && m.date <= soon).sort(byKickoff);
   // games from today on first; one from before today with no score (put off, or its result is late) goes last, marked
@@ -1259,7 +1260,7 @@ function tournamentPage(t, api) {
   const all = JSON.parse(readFileSync(join(api, "meta.json"), "utf8"));
   const meta = all.tournaments[t.id][t.season];
   const today = all.generatedAt.slice(0, 10);
-  const soon = new Date(Date.parse(`${today}T00:00:00Z`) + 3 * 86_400_000).toISOString().slice(0, 10);
+  const soon = addDays(today, 3);
   const byKickoff = (a, b) => ((a.kickoff ? new Date(a.kickoff).toISOString() : a.date) + a.id).localeCompare((b.kickoff ? new Date(b.kickoff).toISOString() : b.date) + b.id);
   const latest = matches.filter((m) => m.score).sort((a, b) => byKickoff(b, a)).slice(0, 12);
   const unscored = matches.filter((m) => !m.score && m.date <= soon).sort(byKickoff);
