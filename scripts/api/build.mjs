@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { SITE, hiddenCountries, leagues, nationNames, tournaments, loadAdjustments, loadCorrections, loadPostponed, loadZones, zoneNames } from "./config.mjs";
 import { kickoff, local } from "./time.mjs";
+import { addDays, daysApart, utcDay } from "./dates.mjs";
 import { fillKickoffs, savedKickoffs } from "./fetch-kickoffs.mjs";
 import { applyCorrections, parseSeason } from "./openfootball.mjs";
 import { computeTable } from "./table.mjs";
@@ -103,9 +104,8 @@ export function witness(merged, unmerged, dir) {
   const overruled = [];
   const matches = merged.map((m) => {
     if (m.source !== "wikipedia" || !m.score) return m;
-    const day = Date.parse(`${m.date}T00:00:00Z`);
     const g = saved.find((x) => teamId(x.home.name) === m.home && teamId(x.away.name) === m.away
-      && Math.abs(Date.parse(`${x.kickoff.slice(0, 10)}T00:00:00Z`) - day) <= 3 * 86_400_000);
+      && daysApart(x.kickoff.slice(0, 10), m.date) <= 3);
     if (!g || (g.home.score === m.score.ft[0] && g.away.score === m.score.ft[1])) return m;
     overruled.push(m.id);
     return before.get(m.id) ?? m;
@@ -192,10 +192,9 @@ export function fillFromBzzoiro(matches, results, tz) {
   const out = matches.map((m) => {
     const open = m.status === "scheduled" && !m.score, wiki = m.source === "wikipedia" && m.score;
     if (m.stage !== "league" || !(open || wiki)) return m;
-    const day = Date.parse(`${m.date}T00:00:00Z`);
     const once = pairs.get(`${m.home}|${m.away}`) === 1;
     const r = results.find((x) => teamId(x.home) === m.home && teamId(x.away) === m.away && x.ft.every(goal)
-      && (once || Math.abs(Date.parse(`${x.kickoff.slice(0, 10)}T00:00:00Z`) - day) <= 3 * 86_400_000));
+      && (once || daysApart(x.kickoff.slice(0, 10), m.date) <= 3));
     if (!r) return m;
     if (wiki) {
       if (r.ft[0] === m.score.ft[0] && r.ft[1] === m.score.ft[1]) return { ...m, ...played(m, r) };  // Wikipedia's grid has no days
@@ -219,8 +218,7 @@ export function gameFiles(dir, matches, teams, overruled = [], hidden = new Set(
     if (hidden.has(home) || hidden.has(away)) continue;  // a hidden team's game is left out without a word (tournaments.json hide)
     const missing = [[home, g.home.name], [away, g.away.name]].filter(([id]) => !teams[id]).map(([, n]) => n);
     if (missing.length) { for (const n of missing) if (!report.unknown.includes(n)) report.unknown.push(n); continue; }
-    const day = Date.parse(`${g.kickoff.slice(0, 10)}T00:00:00Z`);
-    const ours = matches.find((m) => m.home === home && m.away === away && Math.abs(Date.parse(`${m.date}T00:00:00Z`) - day) <= 3 * 86_400_000);
+    const ours = matches.find((m) => m.home === home && m.away === away && daysApart(m.date, g.kickoff.slice(0, 10)) <= 3);
     if (!ours || ours.status !== "finished") continue;  // not played yet in our data: paired once our result is in
     if (ours.score.ft[0] !== g.home.score || ours.score.ft[1] !== g.away.score) { report.disagree.push(g.espn); continue; }
     const { espn, kickoff, players, events, shots, positions, touches } = g;
@@ -277,7 +275,7 @@ export function build({ input = "data/openfootball", wikipedia = join(ROOT, "dat
   const files = new Map();
   const meta = { version: 1, generatedAt: now, sources: [OPENFOOTBALL], leagues: {} };
   // a game more than three days before the build with no result: its source has stalled (see api:check)
-  const lateBefore = new Date(Date.parse(now) - 3 * 86_400_000).toISOString().slice(0, 10);
+  const lateBefore = addDays(utcDay(now), -3);
   const competitions = [];
   const problems = [];
   const current = new Map();  // league id -> its latest season's matches and team names, for today.json
@@ -464,8 +462,8 @@ export function build({ input = "data/openfootball", wikipedia = join(ROOT, "dat
   const crests = crestIds(lists, leagues(), new Map([...current].map(([id, { teams }]) => [id, teams])));
   files.set("api/v1/crests.json", { source: BZZOIRO, ...crests });
   // today.json: every league's and tournament's games from yesterday to three days ahead, with names, so a widget reads one small file
-  const day0 = Date.parse(`${now.slice(0, 10)}T00:00:00Z`);
-  const from = new Date(day0 - 86_400_000).toISOString().slice(0, 10), to = new Date(day0 + 3 * 86_400_000).toISOString().slice(0, 10);
+  const day0 = utcDay(now);
+  const from = addDays(day0, -1), to = addDays(day0, 3);
   const around = [...current].flatMap(([league, { matches, teams }]) => matches.filter((m) => m.date >= from && m.date <= to)
     .map((m) => ({ league, ...m, homeName: teams[m.home], awayName: teams[m.away] })));
   // by the moment of kick-off: a tournament's kickoff carries the ground's UTC offset, so the strings alone would not sort

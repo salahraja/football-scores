@@ -9,7 +9,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { leagues as allLeagues } from "./config.mjs";
 import { teamId } from "./teams.mjs";
-import { kickoff } from "./time.mjs";
+import { kickoff, local } from "./time.mjs";
+import { addDays, daysApart, utcDay } from "./dates.mjs";
 
 const SITE = "https://site.api.espn.com/apis/site/v2/sports/soccer";
 const AGENT = "Mozilla/5.0 (site-check)";
@@ -20,9 +21,9 @@ const DAY = 86_400_000;
  *  (all nine Bundesliga games on Saturday 5 December 2026) while the games are spread from Friday to Monday, so the two days before and
  *  the three after are asked too. Each league day once, in date order. */
 export function untimed({ dir, leagues = allLeagues(), now = new Date(), days = 10, all = false }) {
-  const iso = (t) => new Date(t).toISOString().slice(0, 10);
-  const from = iso(now.getTime() - DAY);
-  const to = iso(now.getTime() + days * DAY);
+  const today = utcDay(now);
+  const from = addDays(today, -1);
+  const to = addDays(today, days);
   const seasons = existsSync(dir) ? readdirSync(dir).filter((s) => /^\d{4}-\d{2}$/.test(s)).sort() : [];
   const out = [];
   for (const l of leagues) {
@@ -37,8 +38,7 @@ export function untimed({ dir, leagues = allLeagues(), now = new Date(), days = 
         // `all` (Bzzoiro, one request a league whatever the days): every game not yet played, as openfootball's time can be a
         // placeholder on the wrong day (2026-12-06); ESPN, a request a day: only the games with no time
         if ((m.time && !all) || m.score || m.date < from || m.date > to) continue;
-        const at = Date.parse(`${m.date}T00:00:00Z`);
-        for (let k = -2; k <= 3; k++) dates.add(iso(at + k * DAY));
+        for (let k = -2; k <= 3; k++) dates.add(addDays(m.date, k));
       }
     }
     for (const date of [...dates].sort()) out.push({ league: l.id, espn: l.espn, date });
@@ -178,13 +178,6 @@ export async function fetchKickoffsBzzoiro({ out, days, token, leagues = allLeag
   return report;
 }
 
-/** The local date and "HH:MM" of an instant in a time zone. */
-function local(iso, tz) {
-  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
-  return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
-}
-
 /** The kick-off of our games not yet played, from the fetched list (`espn`: one league's list from kickoffs.json):
  *  - Bzzoiro's (entries with a `bzzoiro` id) is the one shown for any game not yet played, even where openfootball has a time: openfootball's
  *    time can be a placeholder on the wrong day (the Premier League's Matchday 14 on Saturday 15:00 while three of its games were on Sunday,
@@ -197,13 +190,12 @@ export function fillKickoffs(matches, espn = [], tz) {
   const roundOf = (m) => Number((m.round ?? "").match(/^Matchday (\d+)$/i)?.[1] ?? NaN);
   return matches.map((m) => {
     if (m.score || m.status === "finished") return m;
-    const day = Date.parse(`${m.date}T00:00:00Z`);
     const same = espn.filter((x) => teamId(x.home) === m.home && teamId(x.away) === m.away && (x.bzzoiro || !(m.time || m.kickoff)));
     const byRound = same.filter((x) => x.bzzoiro && Number.isInteger(x.round) && x.round === roundOf(m));
     const near = (byRound.length ? byRound : same.filter((x) => !Number.isInteger(x.round) || !Number.isInteger(roundOf(m)) || x.round === roundOf(m)))
       .map((x) => ({ x, at: local(x.kickoff, tz) }))
-      .map((c) => ({ ...c, gap: Math.abs(Date.parse(`${c.at.date}T00:00:00Z`) - day) }))
-      .filter((c) => byRound.length || c.gap <= 3 * DAY)
+      .map((c) => ({ ...c, gap: daysApart(c.at.date, m.date) }))
+      .filter((c) => byRound.length || c.gap <= 3)
       .sort((a, b) => a.gap - b.gap);
     if (!near.length) return m;
     const { date, time } = near[0].at;

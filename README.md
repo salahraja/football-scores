@@ -43,7 +43,7 @@ and a few security headers. Create the site from the repository, then add one en
 variables): **`FOOTBALL_DATA_TOKEN`** = your football-data.org API token. Without it the site builds from the committed snapshot.
 New data appears on each deploy (trigger a deploy, or a Netlify build hook on a schedule).
 
-Node: the build pins **Node 24** (`NODE_VERSION` in `netlify.toml`, `.nvmrc`, and `engines` `>=22.23` in `package.json`). The Goose wasm is
+Node: the build pins **Node 26** (`NODE_VERSION` in `netlify.toml`, `.nvmrc`, the Pages workflow, and `engines` `>=26` in `package.json`): the build's dates use Temporal (`scripts/api/dates.mjs`, `time.mjs`), built into Node from 26. The Goose wasm is
 wasm64 (memory64): checked here, Node 22.18.0 refuses it (`invalid memory limits flags 0x4`), Node 22.23.4 and 24.22.2 run it by
 default, and the data step plus the full `build:live` pipeline were run under 24.22.2. Netlify has no Goose compiler, so `auto`
 picks the committed wasm there.

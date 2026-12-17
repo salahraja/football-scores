@@ -25,7 +25,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: "24"
+          node-version: "26"   # Temporal (scripts/api/dates.mjs, time.mjs) is built in from Node 26
           cache: npm
       - run: npm ci
       # ESPN's games are fetched once each and kept between runs (scripts/api/fetch-espn.mjs), so each run asks only for new ones

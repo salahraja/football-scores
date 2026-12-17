@@ -2,6 +2,8 @@
 // Subscribed with webcal://, a phone re-reads it on its own. Kick-offs are written in UTC so each phone shows its own time. Titles never
 // carry a score: a calendar says when, and people who watch later should not meet the result there.
 
+import { addDays } from "./dates.mjs";
+
 const CRLF = "\r\n";
 const HOURS = 2;  // a game and its half-time, near enough to block out the time
 
@@ -30,7 +32,7 @@ function event(m, competition, teams, now, site) {
     lines.push(`DTSTART:${stamp(start)}`, `DTEND:${stamp(new Date(start.getTime() + HOURS * 3_600_000))}`);
   } else {
     const day = m.date.replace(/-/g, "");
-    const next = new Date(Date.parse(`${m.date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10).replace(/-/g, "");
+    const next = addDays(m.date, 1).replace(/-/g, "");
     lines.push(`DTSTART;VALUE=DATE:${day}`, `DTEND;VALUE=DATE:${next}`);
   }
   lines.push(`SUMMARY:${text(`${teams[m.home] ?? m.home} v ${teams[m.away] ?? m.away}`)}`,
