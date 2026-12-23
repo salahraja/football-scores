@@ -290,7 +290,8 @@ export function build({ input = "data/openfootball", wikipedia = join(ROOT, "dat
       const raw = JSON.parse(readFileSync(path, "utf8"));
       const parsed = parseSeason(raw, league.id, source);
       if (source === "bzzoiro" && !meta.sources.includes(BZZOIRO)) meta.sources.push(BZZOIRO);
-      parsed.matches = applyCorrections(parsed.matches, loadCorrections(season, league.id));
+      parsed.matches = applyCorrections(parsed.matches, loadCorrections(season, league.id),
+        (id) => console.warn(`correction for ${id} is no longer needed: the source has the right score now (data/api/corrections.json)`));
       // a game played on another day than its fixture's takes that day before any score is looked for (movedGames)
       parsed.matches = movedGames(parsed.matches, join(espn, season, league.id), league.tz);
       // Wikipedia's grid scores the games openfootball has not got to yet; it never overwrites a score openfootball has (wikipedia.mjs).

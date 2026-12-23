@@ -45,10 +45,25 @@ describe("every league game's score equals the official result", () => {
   }
 });
 
+// 2026-12-22: openfootball put Moreirense 0-0 AVS right, and the old rule (throw) stopped the whole feed for a day. A source that now has
+// the score we were correcting to is good news, not a conflict: the game goes through as the source has it, and the build says so.
+describe("a correction the source has caught up with", () => {
+  const m = { id: "x", date: "2026-05-16", home: "a", away: "b", stage: "league", status: "finished", score: { ft: [1, 1] as [number, number], ht: null } };
+  const fix = [{ date: "2026-05-16", home: "a", away: "b", had: [2, 1] as [number, number], ft: [1, 1] as [number, number], source: "s" }];
+  it("does not stop the build, and leaves the game as the source has it", () => {
+    const fixed: string[] = [];
+    expect(applyCorrections([m], fix, (id: string) => fixed.push(id))).toEqual([m]);
+    expect(fixed).toEqual(["x"]);
+  });
+  it("works with nobody listening", () => {
+    expect(applyCorrections([m], fix)).toEqual([m]);
+  });
+});
+
 describe("a stale correction is refused, never applied quietly", () => {
   it("throws when the source no longer has what the correction expected", () => {
     const m = { id: "x", date: "2026-05-16", home: "a", away: "b", stage: "league", status: "finished", score: { ft: [1, 1] as [number, number], ht: null } };
-    expect(() => applyCorrections([m], [{ date: "2026-05-16", home: "a", away: "b", had: [2, 1], ft: [1, 1], source: "s" }])).toThrow(/expected/);
+    expect(() => applyCorrections([m], [{ date: "2026-05-16", home: "a", away: "b", had: [2, 1], ft: [3, 3], source: "s" }])).toThrow(/expected/);
     expect(() => applyCorrections([m], [{ date: "2026-05-17", home: "a", away: "b", had: null, ft: [0, 0], source: "s" }])).toThrow(/no matching game/);
   });
 });
