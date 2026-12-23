@@ -31,15 +31,18 @@ export function parseSeason(file, leagueId, source = "openfootball") {
   return { name: file.name, teams, matches };
 }
 
-/** The season's matches with corrections applied. Throws if a correction no longer matches what the source has (it was fixed upstream, or
- *  the game moved), so a stale correction never quietly overrides a good score. */
-export function applyCorrections(matches, corrections) {
+/** The season's matches with corrections applied. Throws if a correction no longer matches what the source has (another wrong score, or
+ *  the game moved), so a stale correction never quietly overrides a good score. A source that now has the very score we were correcting
+ *  to has caught up: the game goes through as the source has it and `fixed` hears its id, so the build can say the correction may go.
+ *  (Throwing there stopped the whole feed for a day, 2026-12-22, over a score that was right.) */
+export function applyCorrections(matches, corrections, fixed = () => {}) {
   const byKey = new Map(corrections.map((c) => [`${c.date}:${c.home}-${c.away}`, c]));
   const used = new Set();
   const out = matches.map((m) => {
     const c = byKey.get(`${m.date}:${m.home}-${m.away}`);
     if (!c) return m;
     const had = m.score?.ft ?? null;
+    if (had && JSON.stringify(had) === JSON.stringify(c.ft)) { used.add(c); fixed(m.id); return m; }
     if (JSON.stringify(had) !== JSON.stringify(c.had)) throw new Error(`correction for ${m.id} expected the source to have ${JSON.stringify(c.had)}, it has ${JSON.stringify(had)}`);
     used.add(c);
     return { ...m, status: "finished", score: { ft: c.ft, ht: null }, source: "correction", correctionSource: c.source };
