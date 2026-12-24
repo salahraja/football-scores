@@ -6,7 +6,10 @@
 //   node scripts/api/freshness.mjs            # exit 1 and a report when either site is stale
 import { pathToFileURL } from "node:url";
 
-export const LIMIT_HOURS = { matchDay: 8, otherDay: 26 };
+// One limit for every day, for now (Salah, 2026-12-23). A game day should be 8 hours, but GitHub starts one or two refreshes a day here: in the
+// 14 days to 2026-12-23 a published copy was over 8 hours old about a third of the time, so 8 would have cried wolf on most game days. Put
+// matchDay back to 8 once the refreshes run on time.
+export const LIMIT_HOURS = { matchDay: 26, otherDay: 26 };
 export const SITES = { netlify: "https://football-scores-salah.netlify.app", pages: "https://salahraja.github.io/football-scores" };
 const AGENT = "Mozilla/5.0 (site-check)";
 

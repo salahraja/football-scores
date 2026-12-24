@@ -3,18 +3,18 @@ import { describe, expect, it, vi } from "vitest";
 import { checkSite, isMatchDay, LIMIT_HOURS, report, SITES, verdict } from "../scripts/api/freshness.mjs";
 
 // The stale-data alarm. The live data sat at Nov 28 for six days (Pages off, the build hook secret missing) and nothing fired, because
-// check-fresh.mjs runs only inside a build. This reads what is PUBLISHED, so it fires however the build failed: older than 8 hours on a
-// day with games, 26 hours on any other day.
+// check-fresh.mjs runs only inside a build. This reads what is PUBLISHED, so it fires however the build failed: older than
+// 26 hours, on any day until the refreshes run on time.
 const NOW = new Date("2026-12-05T12:00:00Z");
 const hoursAgo = (h: number) => new Date(NOW.getTime() - h * 3_600_000).toISOString();
 const gameToday = { matches: [{ date: "2026-12-05", home: "a", away: "b" }] };
 const noGames = { matches: [{ date: "2026-12-07", home: "a", away: "b" }] };
 
 describe("verdict", () => {
-  it("allows 8 hours on a day with games, 26 on a day without", () => {
-    expect(LIMIT_HOURS).toEqual({ matchDay: 8, otherDay: 26 });
-    expect(verdict({ generatedAt: hoursAgo(7.9) }, gameToday, NOW).ok).toBe(true);
-    expect(verdict({ generatedAt: hoursAgo(8.1) }, gameToday, NOW)).toMatchObject({ ok: false, matchDay: true, limitHours: 8 });
+  it("allows 26 hours on every day for now: GitHub starts one or two refreshes a day, so 8 hours on a game day fired on most of them", () => {
+    expect(LIMIT_HOURS).toEqual({ matchDay: 26, otherDay: 26 });
+    expect(verdict({ generatedAt: hoursAgo(25) }, gameToday, NOW).ok).toBe(true);
+    expect(verdict({ generatedAt: hoursAgo(27) }, gameToday, NOW)).toMatchObject({ ok: false, matchDay: true, limitHours: 26 });
     expect(verdict({ generatedAt: hoursAgo(25) }, noGames, NOW).ok).toBe(true);
     expect(verdict({ generatedAt: hoursAgo(27) }, noGames, NOW)).toMatchObject({ ok: false, matchDay: false, limitHours: 26 });
   });
@@ -67,7 +67,7 @@ describe("report", () => {
   it("names each site with its age, and what to look at when one is stale", () => {
     const text = report([
       { site: "netlify", ok: false, ageHours: 30.2, limitHours: 26, matchDay: false, generatedAt: hoursAgo(30.2), reason: "30 hours old (limit 26)" },
-      { site: "pages", ok: true, ageHours: 1, limitHours: 8, matchDay: true, generatedAt: hoursAgo(1), reason: "1 hours old (limit 8)" },
+      { site: "pages", ok: true, ageHours: 1, limitHours: 26, matchDay: true, generatedAt: hoursAgo(1), reason: "1 hours old (limit 26)" },
     ]);
     expect(text).toMatch(/netlify: STALE/);
     expect(text).toMatch(/pages: fresh/);
