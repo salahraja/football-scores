@@ -1,0 +1,8 @@
+{"competition": "it-1", "season": "2026-27", "matches": [
+ {"id": "it-1:2026-11-01:juventus-como", "round": "Matchday 1", "date": "2026-11-01", "time": "15:00", "home": "juventus", "away": "como", "status": "finished", "score": {"ft": [2, 1], "ht": [1, 0]}, "kickoff": "2026-11-01T15:00:00+01:00"},
+ {"id": "it-1:2026-11-02:lazio-roma", "round": "Matchday 1", "date": "2026-11-02", "time": "20:45", "home": "lazio", "away": "roma", "status": "finished", "score": {"ft": [3, 0], "ht": [1, 0]}, "kickoff": "2026-11-02T20:45:00+01:00"},
+ {"id": "it-1:2026-11-08:inter-juventus", "round": "Matchday 2", "date": "2026-11-08", "time": "20:45", "home": "inter", "away": "juventus", "status": "finished", "score": {"ft": [2, 1], "ht": [0, 1]}, "kickoff": "2026-11-08T20:45:00+01:00"},
+ {"id": "it-1:2026-11-09:como-lazio", "round": "Matchday 2", "date": "2026-11-09", "time": "15:00", "home": "como", "away": "lazio", "status": "finished", "score": {"ft": [1, 4], "ht": [0, 2]}, "kickoff": "2026-11-09T15:00:00+01:00"},
+ {"id": "it-1:2026-12-06:juventus-roma", "round": "Matchday 3", "date": "2026-12-06", "time": "18:00", "home": "juventus", "away": "roma", "status": "scheduled", "score": null, "kickoff": "2026-12-06T18:00:00+01:00"},
+ {"id": "it-1:2026-12-07:roma-inter", "round": "Matchday 3", "date": "2026-12-07", "time": "20:45", "home": "roma", "away": "inter", "status": "scheduled", "score": null, "kickoff": "2026-12-07T20:45:00+01:00"}
+]}

@@ -1,0 +1,4 @@
+{"competitions": [
+ {"id": "it-1", "name": "Serie A", "country": "Italy", "seasons": ["2026-27"], "current": "2026-27"},
+ {"id": "fr-1", "name": "Ligue 1", "country": "France", "seasons": ["2026-27"], "current": "2026-27"}
+]}
