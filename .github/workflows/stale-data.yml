@@ -1,5 +1,5 @@
 # The stale-data alarm (scripts/api/freshness.mjs): every hour, read the PUBLISHED meta.json on Netlify and on Pages and fail red when
-# either is older than 8 hours on a game day or 26 hours on any other day. A red run opens one issue, "Live data is stale" (or adds the
+# either is older than 26 hours (LIMIT_HOURS there says why a game day has no shorter limit yet). A red run opens one issue, "Live data is stale" (or adds the
 # new report to it, at most every 6 hours), and the first green run closes it. It needs no build to run and no secret: it only reads the two public sites.
 # Actions minutes: the repo is public, so standard runners are free; each run is a checkout of two files and one node call (~15 s).
 # GitHub skips many scheduled runs on this repo (Dec 2026: 1-3 of 12 a day), so /api/fresh (netlify/functions/fresh.mts) is the second
