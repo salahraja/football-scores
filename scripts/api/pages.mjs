@@ -13,6 +13,7 @@ import { kickoff } from "./time.mjs";
 import { addDays } from "./dates.mjs";
 import { GAME_CSS, gameBody, zoneMap } from "./gamepage.mjs";
 import { formOf, meetings } from "./form.mjs";
+import { worldCupMeetings } from "./world-cups.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FONTS = ["barlow-condensed-800-latin.woff2", "instrument-sans-latin.woff2"];  // both SIL Open Font License, from the facelift branch
@@ -331,6 +332,7 @@ function gamePages(league, season, api) {
     const m = byId.get(g.match);
     if (!m?.score) continue;
     const names = { home: teams[g.home.team], away: teams[g.away.team] };
+    const past = league.teams === "nations" ? worldCupMeetings(m.home, m.away) : [];
     const name = file.slice(0, -5);
     const title = `${names.home} ${m.score.ft[0]}–${m.score.ft[1]} ${names.away}`;
     const body = `<header class="poster">
@@ -341,7 +343,8 @@ function gamePages(league, season, api) {
 <main class="board" style="grid-template-columns: minmax(0, 1fr)">
 ${gameBody(g, names, { playerHref: (id) => (seasonPlayers?.[id] ? `/leagues/${league.id}/players/${id}/` : null) })}
 ${previousMeetings(meetings(seasonsOf(api, league.id), m.home, m.away, m.date), teams, league)}
-<footer>Lineups, timeline, shots and touches from <a href="${esc(g.source.url)}">ESPN</a>. The score is ours: ${used(m)}.</footer>
+${worldCups(past, names)}
+<footer>Lineups, timeline, shots and touches from <a href="${esc(g.source.url)}">ESPN</a>. The score is ours: ${used(m)}.${past.length ? ' World Cup results from <a href="https://github.com/openfootball/worldcup.json">openfootball</a> (public domain).' : ""}</footer>
 </main>`;
     out.set(`${league.id}/${name}/index.html`, shell({ title, path: `/leagues/${league.id}/${name}/`, body, here: "league",
       description: `${title}, ${league.name}, ${day(m.date)}: the goals, every shot on a map, and where each player had the ball.` }));
@@ -370,6 +373,16 @@ function previousMeetings(list, teams, league) {
 <h2>Previous meetings</h2>
 <p class="note">${esc(league.name)} games between the two${list.length > shown.length ? `, the last ${shown.length} of ${list.length}` : ""}, newest first.</p>
 <ul class="games">${shown.map((g) => `<li><span class="home">${esc(teams[g.home] ?? g.home)}</span><span class="mid">${g.score.ft[0]}–${g.score.ft[1]}</span><span class="away">${esc(teams[g.away] ?? g.away)}</span><span class="when">${esc(short(g.date))} ${g.date.slice(0, 4)}</span></li>`).join("\n")}</ul>
+</section>`;
+}
+
+/** A nations' game page's box of the two sides' World Cup games, newest first, or nothing when they never met there. */
+function worldCups(list, names) {
+  if (!list.length) return "";
+  return `<section class="glass" id="world-cup">
+<h2>At the World Cup</h2>
+<p class="note">${esc(names.home)} and ${esc(names.away)} have met there ${list.length === 1 ? "once" : list.length === 2 ? "twice" : `${list.length} times`}.</p>
+<ul class="games">${list.map((g) => `<li><span class="home">${esc(g.home)}</span><span class="mid">${g.score[0]}–${g.score[1]}</span><span class="away">${esc(g.away)}</span><span class="when">${g.year} · ${esc(g.stage)}${g.end ? ` · ${esc(g.end)}` : ""}</span></li>`).join("\n")}</ul>
 </section>`;
 }
 
