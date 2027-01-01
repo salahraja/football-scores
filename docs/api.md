@@ -114,6 +114,8 @@ games of 7-22 November 2026: median 6.4, 90% at 7.6 or below; position means 6.4
 Each page says how far its results go, gives kick-off times in the league's own time zone (`clock` in `data/api/leagues.json`), and
 credits only the sources it used. "This week" comes first: every unscored game up to three days ahead (a game from before the build day
 with no score is waiting for its result, never "next").
+A nations' game page also says how the two met at World Cups since 1930 (`data/api/world-cups.json`, 336 games, made by `scripts/api/world-cups.mjs` from
+openfootball/worldcup.json, public domain; make it again after a World Cup). West Germany is Germany; countries that are gone are left out.
 
 **Live scores** (`/leagues/live.js`, the only script): on a page with games still to play, in a league SportScore covers (`sportscore` in
 `data/api/leagues.json`; not Primeira Liga yet), and on the cup and international pages (`sportscore` in `data/api/tournaments.json`: all five,
